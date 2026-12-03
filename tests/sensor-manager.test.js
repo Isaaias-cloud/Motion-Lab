@@ -20,3 +20,43 @@ test('valida muestras y limpia listeners al desactivar', async () => {
   manager.stop();
   assert.equal(target.listeners.size, 0);
 });
+
+test('exige contexto seguro y solicita permisos en los targets móviles', async () => {
+  const target = new Target(); const calls = [];
+  target.DeviceOrientationEvent = { requestPermission: async () => { calls.push('orientation'); return 'granted'; } };
+  target.DeviceMotionEvent = { requestPermission: async () => { calls.push('motion'); return 'granted'; } };
+  const manager = new SensorManager({ orientationTarget: target, motionTarget: target, secureContextProvider: () => false });
+  assert.equal(await manager.start(), false);
+  assert.deepEqual(calls, []);
+  const secureManager = new SensorManager({ orientationTarget: target, motionTarget: target, secureContextProvider: () => true });
+  assert.equal(await secureManager.start(), true);
+  assert.deepEqual(calls.sort(), ['motion', 'orientation']);
+  secureManager.stop();
+});
+
+test('rechaza orientación atrasada y reinicia el estado al detener', async () => {
+  const target = new Target(); const samples = []; let now = 100;
+  const manager = new SensorManager({ orientationTarget: target, motionTarget: target, screenProvider: () => ({ orientation: { angle: 0 } }), now: () => now, onSample: (sample) => samples.push(sample) });
+  assert.equal(await manager.start({ requestPermission: false }), true);
+  target.emit('deviceorientation', { alpha: 0, beta: 0, gamma: 0 });
+  now = 1205;
+  target.emit('devicemotion', { acceleration: { x: 1, y: 2, z: 3 } });
+  assert.equal(samples.at(-1).stale, true);
+  manager.stop();
+  assert.equal(manager.latestOrientation, null);
+  assert.equal(manager.lastEventAt, 0);
+});
+
+test('filtra ruido sin romper el cruce circular de alpha', async () => {
+  const target = new Target(); const samples = [];
+  const manager = new SensorManager({ orientationTarget: target, motionTarget: target, screenProvider: () => ({ orientation: { angle: 0 } }), onSample: (sample) => samples.push(sample) });
+  assert.equal(await manager.start({ requestPermission: false }), true);
+  target.emit('deviceorientation', { alpha: 359, beta: 0, gamma: 0 });
+  target.emit('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } });
+  target.emit('deviceorientation', { alpha: 1, beta: 20, gamma: 0 });
+  target.emit('devicemotion', { acceleration: { x: 0, y: 10, z: 0 } });
+  assert.ok(samples.at(-1).orientation.alpha < 2 || samples.at(-1).orientation.alpha > 358);
+  assert.ok(samples.at(-1).orientation.beta < 20);
+  assert.ok(samples.at(-1).acceleration.y < 10);
+  manager.stop();
+});

@@ -10,4 +10,4 @@ La integración futura debe reutilizar los contratos ya documentados:
 
 El frontend no debe asumir que `id_comando` equivale a `codigo`. Tampoco debe interpretar `HTTP 201`, `entregado`, WSS o ACK como ejecución física.
 
-La integración queda intencionalmente bloqueada en ES-02.
+La integración queda intencionalmente bloqueada en ES-03.

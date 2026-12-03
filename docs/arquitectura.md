@@ -9,7 +9,7 @@ orientation-engine + shake-engine
         ↓ interpretación determinista
 CommandController
         ├── SimulationAdapter (activo)
-        └── RemoteCommandAdapter (bloqueado en ES-02)
+        └── RemoteCommandAdapter (bloqueado en ES-03)
         ↓
 ui + EventLog + diagnóstico
 ```

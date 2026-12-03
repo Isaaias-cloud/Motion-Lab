@@ -4,5 +4,5 @@ export function normalizeVehicles(payload) {
 }
 
 export function remoteAuthorizationState({ authenticated = false, vehicles = [], catalog = null, api = false, rds = false, ws = false } = {}) {
-  return { authenticated, vehicleAuthorized: vehicles.length > 0, catalogLoaded: Boolean(catalog), api: api ? 'AVAILABLE' : 'UNVERIFIED', rds: rds ? 'CONNECTED' : 'UNVERIFIED', wss: ws ? 'AUTHENTICATED' : 'UNVERIFIED', commandsEnabled: false, reason: 'Transporte real bloqueado durante ES-02' };
+  return { authenticated, vehicleAuthorized: vehicles.length > 0, catalogLoaded: Boolean(catalog), api: api ? 'AVAILABLE' : 'UNVERIFIED', rds: rds ? 'CONNECTED' : 'UNVERIFIED', wss: ws ? 'AUTHENTICATED' : 'UNVERIFIED', commandsEnabled: false, reason: 'Transporte real bloqueado durante ES-03' };
 }

@@ -12,6 +12,6 @@ export class CommandController {
   async requestButton(code) { if (code === 0) return this.stop('DETENER manual', true); return this.dispatch(code, 'button'); }
   async stop(reason = 'DETENER', explicit = false) { const previous = this.active; this.generation += 1; this.active = null; this.state = STATES.STOPPING; this.emit(reason); try { const command = this.catalog.resolveByCode(0); await this.adapter.sendStop({ command, vehicleId: this.vehicleId }); } catch (error) { this.log.add('error', 'STOP local falló', { detail: error?.message }); } finally { this.state = STATES.DISARMED; this.armed = false; this.emit(explicit ? 'STOP manual y desarmado' : 'STOP seguro'); } return Boolean(previous || explicit); }
   critical(reason) { this.generation += 1; this.active = null; this.armed = false; this.state = STATES.DISARMED; this.emit(reason); if (this.mode === MODES.LOCAL) void this.adapter.sendStop({ command: this.catalog.resolveByCode(0), vehicleId: this.vehicleId }).catch(() => {}); }
-  setMode(mode) { if (mode !== MODES.LOCAL) { this.critical('Modo remoto bloqueado durante ES-02'); return false; } this.mode = mode; this.emit('modo local'); return true; }
+  setMode(mode) { if (mode !== MODES.LOCAL) { this.critical('Modo remoto bloqueado durante ES-03'); return false; } this.mode = mode; this.emit('modo local'); return true; }
   dispose() { this.critical('dispose'); }
 }

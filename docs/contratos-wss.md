@@ -6,4 +6,4 @@ El cliente de navegador debe usar JWT, nunca `device_token`. Los eventos conocid
 
 Un evento WSS indica publicación o entrega de transporte, no ejecución física. Los ACK físicos no se fabrican y no se simulan como reales.
 
-Durante ES-02 `WsClient.connect()` queda bloqueado. El cierre 1006 permanece sin diagnóstico concluyente; se requiere observar handshake, TLS, proxy, `Upgrade` y logs en una fase autorizada.
+Durante ES-03 `WsClient.connect()` queda bloqueado por defecto. El cierre 1006 permanece sin diagnóstico concluyente; se requiere observar handshake, TLS, proxy, `Upgrade` y logs en una fase autorizada.

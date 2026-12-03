@@ -16,6 +16,6 @@ Base documentada desde el backend local revisado en ES-01:
 
 El cuerpo de comando requiere `id_comando`, `conectado` y `origen`; `id_ejecucion` solo pertenece a una renovación emitida por el servidor. El frontend nunca genera ese identificador.
 
-El POST de comando puede modificar estado e historial aunque no haya hardware. Por eso `ApiClient.sendCommand` y `RemoteCommandAdapter` rechazan escrituras durante ES-02.
+El POST de comando puede modificar estado e historial aunque no haya hardware. Por eso `ApiClient.sendCommand` y `RemoteCommandAdapter` rechazan escrituras durante ES-03; el contrato queda cubierto únicamente con mocks.
 
 Las respuestas simuladas se marcan con `simulated: true`, `origen: "SIMULADO"` y no se presentan como producción.

@@ -4,13 +4,19 @@
 
 Autorizado escribir únicamente dentro de `IoT_Motion_Lab`, crear commits locales, ejecutar pruebas aisladas y preparar la aplicación para GitHub Pages.
 
+## ES-03 preparada localmente, sin autorización remota
+
+Se permite corregir compatibilidad móvil, preparar rutas estáticas, documentar GitHub Pages y probar contratos con mocks dentro del workspace. No se autoriza iniciar sesión real, consultar API/RDS de producción, abrir WSS real ni ejecutar `POST /vehiculos/{id_vehiculo}/comando`.
+
 ## Bloqueos vigentes
 
-- REST de escritura real: bloqueado.
-- Login real: bloqueado.
-- WSS real: bloqueado.
+- REST de escritura real: bloqueado por `CONFIG.remoteCommandsEnabled: false`.
+- Diagnóstico, login y catálogo remotos: bloqueados por `CONFIG.remoteDiagnosticsEnabled: false`.
+- WSS observador real: bloqueado por la configuración de observación desactivada.
 - `demo-remota`: no implementado.
 - RDS/AWS/CORS/firmware/hardware: sin cambios.
 - GitHub remoto y publicación: no ejecutados.
 
-La barrera está codificada en `CONFIG.remoteCommandsEnabled`, `ApiClient.sendCommand`, `RemoteCommandAdapter` y `WsClient`.
+La barrera está codificada en `CONFIG.remoteCommandsEnabled`, `CONFIG.remoteDiagnosticsEnabled`, `ApiClient`, `RemoteCommandAdapter` y `WsClient`.
+
+Una fase posterior autorizada debe actualizar este archivo antes de habilitar cualquier llamada real y debe definir usuario de prueba, ventana, vehículo, endpoints permitidos, evidencia y criterio de reversión.

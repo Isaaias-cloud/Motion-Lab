@@ -18,7 +18,7 @@ test('inicia desarmado, exige habilitación y ejecuta un único comando local', 
   assert.equal(controller.armed, false);
 });
 
-test('el adaptador remoto no puede enviar durante ES-02', async () => {
+test('el adaptador remoto no puede enviar durante ES-03', async () => {
   const controller = new CommandController({ catalog: simulatedCatalog(1), adapter: new SimulationAdapter(), onState: () => {} });
   controller.setMode('REMOTE_COMMANDS');
   assert.equal(controller.mode, 'LOCAL_SIMULATION');

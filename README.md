@@ -2,11 +2,11 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-02
+## Estado de ES-03
 
-La aplicación está implementada y funciona en modo local. Los sensores reales se solicitan únicamente desde una interacción explícita. El simulador es el modo predeterminado y nunca usa red.
+La aplicación está preparada para una validación móvil estática, pero la ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado.
 
-El transporte REST/WSS real está preparado mediante adaptadores, pero bloqueado centralmente durante ES-02. No se realizan login real, conexiones WSS, comandos, escrituras de producción ni conexiones de hardware.
+El transporte REST/WSS real está preparado mediante adaptadores y flags independientes, pero continúa bloqueado. No se realizan login real, conexiones WSS, comandos, escrituras de producción ni conexiones de hardware.
 
 ## Ejecución local
 
@@ -18,7 +18,7 @@ npm run check
 npm run serve
 ```
 
-Abre `http://127.0.0.1:5500/`. Para sensores reales se requiere `localhost` o HTTPS; el navegador puede requerir permiso de movimiento y orientación.
+Abre `http://127.0.0.1:5500/`. Para sensores reales se requiere `localhost` o HTTPS; en GitHub Pages la URL debe servirse bajo HTTPS. El navegador puede requerir permiso de movimiento y orientación.
 
 ## Flujo local
 
@@ -57,6 +57,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [Contratos WSS](docs/contratos-wss.md)
 - [Pruebas](docs/pruebas.md)
 - [Guía de validación en teléfono](docs/guia-telefono.md)
+- [ES-03: GitHub Pages, móvil y observación WSS](docs/es03-validacion.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

@@ -12,10 +12,12 @@ export function validateCommandResponse(payload, expectedId) {
 }
 
 export class ApiClient {
-  constructor({ baseUrl = CONFIG.apiBaseUrl, fetchImpl = globalThis.fetch?.bind(globalThis), timeoutMs = CONFIG.requestTimeoutMs, getAccessToken = () => null, allowRemote = CONFIG.remoteCommandsEnabled, log = { add() {} } } = {}) {
+  constructor({ baseUrl = CONFIG.apiBaseUrl, fetchImpl = globalThis.fetch?.bind(globalThis), timeoutMs = CONFIG.requestTimeoutMs, getAccessToken = () => null, allowRemote = CONFIG.remoteDiagnosticsEnabled, allowCommands = CONFIG.remoteCommandsEnabled, log = { add() {} } } = {}) {
     if (typeof fetchImpl !== 'function') throw new TypeError('Fetch no disponible');
-    this.baseUrl = String(baseUrl).replace(/\/$/, ''); this.fetchImpl = fetchImpl; this.timeoutMs = timeoutMs; this.getAccessToken = getAccessToken; this.allowRemote = Boolean(allowRemote); this.log = log;
+    this.baseUrl = String(baseUrl).replace(/\/$/, ''); this.fetchImpl = fetchImpl; this.timeoutMs = timeoutMs; this.getAccessToken = getAccessToken; this.allowRemote = Boolean(allowRemote); this.allowCommands = Boolean(allowCommands); this.log = log;
   }
+
+  requireRemote(operation) { if (!this.allowRemote) throw new ApiError(`${operation} remoto bloqueado durante ES-03`); }
 
   async request(path, { method = 'GET', body, auth = true, signal } = {}) {
     const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -35,23 +37,29 @@ export class ApiClient {
     } finally { clearTimeout(timeout); signal?.removeEventListener?.('abort', forward); }
   }
 
-  async health() { return this.request('/health', { auth: false }); }
-  async healthDb() { return this.request('/health/db', { auth: false }); }
-  async login(email, password) { if (!this.allowRemote) throw new ApiError('Login remoto bloqueado durante ES-02'); return this.request('/auth/login', { method: 'POST', auth: false, body: { email, password } }); }
-  async refresh(refreshToken) { if (!this.allowRemote) throw new ApiError('Renovación remota bloqueada durante ES-02'); return this.request('/auth/refresh', { method: 'POST', auth: false, body: { refresh_token: refreshToken } }); }
+  async health() { this.requireRemote('Diagnóstico de API'); return this.request('/health', { auth: false }); }
+  async healthDb() { this.requireRemote('Diagnóstico de RDS'); return this.request('/health/db', { auth: false }); }
+  async login(email, password) { if (!this.allowRemote) throw new ApiError('Login remoto bloqueado durante ES-03'); return this.request('/auth/login', { method: 'POST', auth: false, body: { email, password } }); }
+  async refresh(refreshToken) { if (!this.allowRemote) throw new ApiError('Renovación remota bloqueada durante ES-03'); return this.request('/auth/refresh', { method: 'POST', auth: false, body: { refresh_token: refreshToken } }); }
   async logout(refreshToken) { if (!this.allowRemote) return null; return this.request('/auth/logout', { method: 'POST', body: refreshToken ? { refresh_token: refreshToken } : {} }); }
-  async me() { if (!this.allowRemote) throw new ApiError('Sesión remota bloqueada durante ES-02'); return this.request('/auth/me'); }
-  async authorizedVehicles() { return this.request('/me/vehiculos'); }
-  async commands(vehicleId) { return this.request(`/comandos/vehiculo/${encodeURIComponent(vehicleId)}`); }
-  async state(vehicleId) { return this.request(`/estado/vehiculo/${encodeURIComponent(vehicleId)}`); }
-  async history(vehicleId) { return this.request(`/vehiculos/${encodeURIComponent(vehicleId)}/historial`); }
+  async me() { this.requireRemote('Sesión'); return this.request('/auth/me'); }
+  async authorizedVehicles() { this.requireRemote('Consulta de vehículos'); return this.request('/me/vehiculos'); }
+  async commands(vehicleId) { this.requireRemote('Consulta de catálogo'); return this.request(`/comandos/vehiculo/${encodeURIComponent(vehicleId)}`); }
+  async state(vehicleId) { this.requireRemote('Consulta de estado'); return this.request(`/estado/vehiculo/${encodeURIComponent(vehicleId)}`); }
+  async history(vehicleId) { this.requireRemote('Consulta de historial'); return this.request(`/vehiculos/${encodeURIComponent(vehicleId)}/historial`); }
 
-  async sendCommand() { throw new ApiError('Escrituras remotas bloqueadas durante ES-02'); }
+  async sendCommand(vehicleId, { id_comando, conectado, origen } = {}, options = {}) {
+    if (!this.allowCommands) throw new ApiError('Escrituras remotas bloqueadas durante ES-03');
+    if (!Number.isInteger(Number(id_comando)) || Number(id_comando) <= 0 || typeof conectado !== 'boolean' || typeof origen !== 'string' || !origen.trim()) {
+      throw new ApiError('Cuerpo de comando inválido');
+    }
+    return this.request(`/vehiculos/${encodeURIComponent(vehicleId)}/comando`, { method: 'POST', body: { id_comando: Number(id_comando), conectado, origen }, signal: options.signal });
+  }
 }
 
 export class RemoteCommandAdapter {
   constructor({ api, enabled = CONFIG.remoteCommandsEnabled } = {}) { this.api = api; this.enabled = Boolean(enabled); }
-  sendInitial() { if (!this.enabled) return Promise.reject(new ApiError('Transporte remoto bloqueado durante ES-02')); return this.api.sendCommand(...arguments); }
-  sendRenewal() { if (!this.enabled) return Promise.reject(new ApiError('Renovación remota bloqueada durante ES-02')); return this.api.sendCommand(...arguments); }
-  sendStop() { if (!this.enabled) return Promise.reject(new ApiError('STOP remoto bloqueado durante ES-02')); return this.api.sendCommand(...arguments); }
+  sendInitial() { if (!this.enabled) return Promise.reject(new ApiError('Transporte remoto bloqueado durante ES-03')); return this.api.sendCommand(...arguments); }
+  sendRenewal() { if (!this.enabled) return Promise.reject(new ApiError('Renovación remota bloqueada durante ES-03')); return this.api.sendCommand(...arguments); }
+  sendStop() { if (!this.enabled) return Promise.reject(new ApiError('STOP remoto bloqueado durante ES-03')); return this.api.sendCommand(...arguments); }
 }
