@@ -12,6 +12,10 @@ Se permite corregir compatibilidad móvil, preparar rutas estáticas, documentar
 
 La corrección de orientación 3D, el feedback visual y sus pruebas matemáticas son cambios locales autorizados. No habilitan login, WSS, REST de comandos, hardware ni publicación.
 
+## ES-04.2 preparada localmente
+
+La corrección de la base visual beta/gamma y sus regresiones matemáticas son cambios locales autorizados. No habilitan transporte remoto ni sustituyen una nueva validación física desde el teléfono.
+
 ## Bloqueos vigentes
 
 - REST de escritura real: bloqueado por `CONFIG.remoteCommandsEnabled: false`.

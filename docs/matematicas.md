@@ -18,9 +18,9 @@ El renderizador no reutiliza la resta de ángulos relativos ni aplica escalas in
 
 ```text
 R_sensor = Rz(alpha) · Rx(beta) · Ry(gamma)
-R_css = Rz(-screenAngle) · B · R_sensor · B⁻¹
+R_css = Rz(-screenAngle) · C · R_sensor · C⁻¹
 ```
 
-`B = diag(1, -1, -1)` convierte x derecha, y arriba, z hacia fuera de la pantalla del sensor a x derecha, y abajo, z hacia dentro del sistema CSS. Como `B⁻¹ = B`, la conversión conserva una rotación propia. La matriz row-major se transpone al serializar los 16 valores column-major que exige `matrix3d(...)`.
+`C = diag(1, -1, 1)` convierte x derecha, y arriba, z hacia fuera de la pantalla del sensor a x derecha, y abajo, z hacia el observador en CSS. CSS usa una convención izquierda frente a la convención derecha de Device Orientation, por lo que la conversión es una reflexión de base; al conjugar la matriz, `det(R_css)` sigue siendo 1. Los sentidos efectivos son `alpha−`, `beta−`, `gamma+`. La matriz row-major se transpone al serializar los 16 valores column-major que exige `matrix3d(...)`.
 
 La compensación de `screenAngle` se aplica una sola vez en el renderizador. La calibración y los gestos continúan usando sus ángulos relativos independientes.

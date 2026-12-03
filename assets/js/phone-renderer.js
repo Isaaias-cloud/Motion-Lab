@@ -3,9 +3,11 @@ import { eulerMatrix, finite } from './geometry.js';
 const IDENTITY3 = Object.freeze([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
 // Sensor axes: x right, y top of the device, z out of the screen.
-// CSS axes: x right, y down, z into the screen. This is a proper 180°
-// basis rotation around x, so the resulting matrix remains a rotation.
-const SENSOR_TO_CSS_BASIS = Object.freeze([1, 0, 0, 0, -1, 0, 0, 0, -1]);
+// CSS axes: x right, y down, z toward the viewer. CSS is left-handed while
+// Device Orientation is right-handed, so this is a reflection of y only.
+// Conjugation preserves det(R)=1 while correcting the rotation senses:
+// alpha -> -, beta -> -, gamma -> +. Alpha therefore keeps ES-04.1 behavior.
+const SENSOR_TO_CSS_BASIS = Object.freeze([1, 0, 0, 0, -1, 0, 0, 0, 1]);
 
 function multiply3(left, right) {
   return [

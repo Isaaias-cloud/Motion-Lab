@@ -29,7 +29,12 @@ function ry(degrees) {
   return [c, 0, s, 0, 1, 0, -s, 0, c];
 }
 
-function independentExpected({ alpha, beta, gamma, screenAngle = 0 }) {
+function independentExpected({ alpha = 0, beta = 0, gamma = 0, screenAngle = 0 }) {
+  const basis = [1, 0, 0, 0, -1, 0, 0, 0, 1];
+  return multiply(rz(-screenAngle), multiply(basis, multiply(rz(alpha), multiply(rx(beta), multiply(ry(gamma), basis)))));
+}
+
+function legacyExpected({ alpha = 0, beta = 0, gamma = 0, screenAngle = 0 }) {
   const basis = [1, 0, 0, 0, -1, 0, 0, 0, -1];
   return multiply(rz(-screenAngle), multiply(basis, multiply(rz(alpha), multiply(rx(beta), multiply(ry(gamma), basis)))));
 }
@@ -88,4 +93,38 @@ test('convierte la matriz row-major a los 16 valores column-major de CSS', () =>
   const matrix = cssOrientationMatrix({ alpha: 90 });
   const css = orientationCssMatrix3d({ alpha: 90 });
   assert.deepEqual(css, [matrix[0], matrix[3], matrix[6], 0, matrix[1], matrix[4], matrix[7], 0, matrix[2], matrix[5], matrix[8], 0, 0, 0, 0, 1]);
+});
+
+test('conserva alpha y corrige los sentidos visuales de beta y gamma', () => {
+  for (const alpha of [0, 90, 180, 270]) {
+    const fixed = cssOrientationMatrix({ alpha });
+    const legacy = legacyExpected({ alpha });
+    fixed.forEach((value, index) => assert.ok(Math.abs(value - legacy[index]) < 1e-12, `alpha ${alpha} index ${index}`));
+  }
+  const betaFixed = cssOrientationMatrix({ beta: 30 });
+  const betaLegacy = legacyExpected({ beta: 30 });
+  assert.ok(Math.abs(betaFixed[5] + betaLegacy[5]) < 1e-12);
+  assert.ok(Math.abs(betaFixed[7] + betaLegacy[7]) < 1e-12);
+  const gammaFixed = cssOrientationMatrix({ gamma: 30 });
+  const gammaLegacy = legacyExpected({ gamma: 30 });
+  assert.ok(Math.abs(gammaFixed[2] + gammaLegacy[2]) < 1e-12);
+  assert.ok(Math.abs(gammaFixed[6] + gammaLegacy[6]) < 1e-12);
+});
+
+test('las caras y ejes siguen direcciones visuales definidas para beta y gamma', () => {
+  const front = [0, 0, 1];
+  const back = [0, 0, -1];
+  const betaPositive = vector(cssOrientationMatrix({ beta: 30 }), front);
+  const betaNegative = vector(cssOrientationMatrix({ beta: -30 }), front);
+  const gammaPositive = vector(cssOrientationMatrix({ gamma: 30 }), front);
+  const gammaNegative = vector(cssOrientationMatrix({ gamma: -30 }), front);
+  assert.ok(betaPositive[1] > 0, 'beta positivo inclina la cara frontal hacia abajo');
+  assert.ok(betaNegative[1] < 0, 'beta negativo inclina la cara frontal hacia arriba');
+  assert.ok(gammaPositive[0] > 0, 'gamma positivo inclina la cara frontal hacia la derecha');
+  assert.ok(gammaNegative[0] < 0, 'gamma negativo inclina la cara frontal hacia la izquierda');
+  const transformedBack = vector(cssOrientationMatrix({ alpha: 90, beta: 30, gamma: -30 }), back);
+  const transformedFront = vector(cssOrientationMatrix({ alpha: 90, beta: 30, gamma: -30 }), front);
+  assert.ok(Math.abs(transformedFront[0] + transformedBack[0]) < 1e-12);
+  assert.ok(Math.abs(transformedFront[1] + transformedBack[1]) < 1e-12);
+  assert.ok(Math.abs(transformedFront[2] + transformedBack[2]) < 1e-12);
 });
