@@ -1,0 +1,31 @@
+# Arquitectura
+
+```text
+SensorManager / simulador
+        ↓ muestras normalizadas
+calibration + geometry
+        ↓ orientación relativa / vertical mundial
+orientation-engine + shake-engine
+        ↓ interpretación determinista
+CommandController
+        ├── SimulationAdapter (activo)
+        └── RemoteCommandAdapter (bloqueado en ES-02)
+        ↓
+ui + EventLog + diagnóstico
+```
+
+`SensorManager`, `geometry.js`, `calibration.js`, `orientation-engine.js` y `shake-engine.js` no importan DOM ni transporte. El simulador crea exactamente el mismo formato de muestra que la adquisición real.
+
+El controlador aplica una única generación de operación, un único comando activo, habilitación mantenida, STOP prioritario y cancelación ante pérdida de contexto. Las respuestas tardías no pueden reactivar una generación anterior.
+
+## Módulos
+
+- `sensor-manager.js`: permisos, listeners, watchdog y muestras.
+- `geometry.js`: ángulos, matrices, transformación a mundo y vertical.
+- `calibration.js`: neutral estable y diferencias relativas.
+- `orientation-engine.js`: beta/gamma/alpha con zona muerta, histéresis y estabilidad.
+- `shake-engine.js`: ciclo aceleración/frenado/bloqueo.
+- `command-controller.js`: arbitraje y seguridad.
+- `api-client.js`, `auth-session.js`, `ws-client.js`: contratos futuros, con escritura remota bloqueada.
+- `simulation-adapter.js`: transporte local sin red.
+- `ui.js`, `phone-renderer.js`: presentación.

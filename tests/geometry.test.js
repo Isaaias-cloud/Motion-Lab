@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { circularDifferenceDegrees, meanCircularDegrees, worldVerticalAcceleration } from '../assets/js/geometry.js';
+
+test('diferencia circular cruza 359/0 sin salto', () => {
+  assert.equal(circularDifferenceDegrees(1, 359), 2);
+  assert.equal(circularDifferenceDegrees(359, 1), -2);
+  assert.equal(meanCircularDegrees([359, 0, 1]), 0);
+});
+
+test('aceleración vertical requiere orientación y distingue fuente', () => {
+  const good = worldVerticalAcceleration({ acceleration: { x: 0, y: 6, z: 0 }, orientation: { alpha: 0, beta: 0, gamma: 0 }, screenAngle: 0 });
+  assert.equal(good.source, 'acceleration');
+  assert.equal(good.quality, 'good');
+  assert.equal(good.value, 6);
+  const unavailable = worldVerticalAcceleration({ acceleration: { x: null, y: 0, z: 0 }, orientation: null });
+  assert.equal(unavailable.value, null);
+});

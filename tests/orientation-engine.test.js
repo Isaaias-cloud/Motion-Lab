@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { OrientationEngine } from '../assets/js/orientation-engine.js';
+
+function stable(engine, relative, start = 0) { engine.update(relative, start); return engine.update(relative, start + 250); }
+
+test('reconoce inclinación y rotación después de estabilidad', () => {
+  const engine = new OrientationEngine();
+  assert.equal(stable(engine, { alpha: 0, beta: 20, gamma: 0, ambiguous: false }).code, 1);
+  engine.reset();
+  assert.equal(stable(engine, { alpha: 0, beta: 0, gamma: -20, ambiguous: false }).code, 2);
+  engine.reset();
+  assert.equal(stable(engine, { alpha: -25, beta: 0, gamma: 0, ambiguous: false }).code, 9);
+});
+
+test('neutral, conflicto y ambigüedad son seguros', () => {
+  const engine = new OrientationEngine();
+  assert.equal(stable(engine, { alpha: 0, beta: 0, gamma: 0, ambiguous: false }).code, 0);
+  engine.reset();
+  assert.equal(stable(engine, { alpha: 0, beta: 20, gamma: 20, ambiguous: false }).code, 0);
+  assert.equal(engine.update({ ambiguous: true, reason: 'pantalla' }, 600).code, 0);
+});

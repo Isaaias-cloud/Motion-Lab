@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="IoT Motion Lab: electrónica sensorial para IoT.">
+  <meta name="theme-color" content="#07121f">
+  <title>IoT Motion Lab · Electrónica sensorial para IoT</title>
+  <link rel="icon" href="./assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="./assets/css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container-fluid shell-width d-flex align-items-center justify-content-between gap-3">
+      <div>
+        <p class="eyebrow mb-1">LABORATORIO 5.2</p>
+        <h1 class="brand-title mb-0">IoT Motion Lab</h1>
+        <p class="brand-subtitle mb-0">Electrónica sensorial para IoT</p>
+      </div>
+      <div class="mode-chip" id="mode-chip">LOCAL · SIMULADO</div>
+    </div>
+  </header>
+
+  <main class="container-fluid shell-width py-3">
+    <section class="status-strip" aria-label="Estado de servicios">
+      <div class="status-item"><span class="status-dot dot-muted"></span><span>API</span><strong id="api-status">Sin verificar</strong></div>
+      <div class="status-item"><span class="status-dot dot-muted"></span><span>RDS</span><strong id="rds-status">Sin verificar</strong></div>
+      <div class="status-item"><span class="status-dot dot-muted"></span><span>WSS</span><strong id="wss-status">Sin verificar</strong></div>
+      <div class="status-item"><span class="status-dot dot-muted"></span><span>Vehículo</span><strong id="vehicle-label">Excavadora IoT · 1</strong></div>
+    </section>
+
+    <section class="main-grid mt-3">
+      <article class="card-panel sensor-panel">
+        <div class="panel-heading"><div><p class="eyebrow">VISUALIZACIÓN SENSORIAL</p><h2>Teléfono de control</h2></div><span class="badge text-bg-secondary" id="sensor-state">SIN VERIFICAR</span></div>
+        <div class="phone-stage" aria-label="Representación dinámica del teléfono">
+          <div class="phone" id="phone-visual"><div class="phone-notch"></div><div class="phone-screen"><span class="phone-mark">MOTION</span><span class="phone-source" id="phone-source">—</span><span class="phone-crosshair">+</span></div></div>
+          <div class="axis axis-x">X</div><div class="axis axis-y">Y</div><div class="axis axis-z">Z</div>
+        </div>
+        <p class="small-muted" id="sensor-detail">Activa sensores o simulador local.</p>
+        <div class="readout-grid">
+          <div class="readout"><span>Alpha</span><strong id="alpha-value">—</strong><small>°</small></div>
+          <div class="readout"><span>Beta</span><strong id="beta-value">—</strong><small>°</small></div>
+          <div class="readout"><span>Gamma</span><strong id="gamma-value">—</strong><small>°</small></div>
+          <div class="readout"><span>Acel. X</span><strong id="acc-x">—</strong><small>m/s²</small></div>
+          <div class="readout"><span>Acel. Y</span><strong id="acc-y">—</strong><small>m/s²</small></div>
+          <div class="readout"><span>Acel. Z</span><strong id="acc-z">—</strong><small>m/s²</small></div>
+          <div class="readout"><span>Vertical mundial</span><strong id="vertical-value">—</strong><small>m/s²</small></div>
+          <div class="readout"><span>Antigüedad</span><strong id="sample-age">—</strong><small>ms</small></div>
+        </div>
+        <div class="sensor-actions mt-3">
+          <button class="btn btn-primary" id="btn-sensors">Activar sensores</button>
+          <button class="btn btn-outline-info" id="btn-calibrate">Calibrar neutral</button>
+        </div>
+        <div class="calibration-line mt-2"><span>Calibración</span><strong id="calibration-state">Pendiente</strong><span class="neutral-readout">Neutral: <strong id="neutral-state">No confirmado</strong></span></div>
+      </article>
+
+      <aside class="card-panel control-panel">
+        <div class="panel-heading"><div><p class="eyebrow">CONTROL SEGURO</p><h2>Intención y comando</h2></div><span class="badge text-bg-secondary" id="control-state">DESARMADO</span></div>
+        <div class="gesture-display"><span>Gesto reconocido</span><strong id="gesture-name">DETENER</strong><small id="gesture-reason">Neutral o sin datos válidos</small></div>
+        <div class="command-display"><span>Comando seleccionado</span><strong id="command-name">DETENER</strong><code id="command-code">código 0</code></div>
+        <div class="safety-note"><span class="status-dot dot-warning"></span><span id="safety-message">El transporte remoto está bloqueado durante ES-02.</span></div>
+        <div class="control-actions-bar">
+          <button class="btn btn-danger btn-stop" id="btn-stop">■ DETENER</button>
+          <button class="btn btn-success btn-hold" id="btn-hold">Mantener para habilitar</button>
+        </div>
+        <div class="aux-actions" aria-label="Comandos auxiliares">
+          <button class="btn btn-outline-light" data-command-code="5">Ruido</button>
+          <button class="btn btn-outline-light" data-command-code="6">Velocidad</button>
+          <button class="btn btn-outline-light" data-command-code="8">Luz</button>
+        </div>
+        <div class="simulator-card">
+          <div class="d-flex justify-content-between align-items-center"><div><p class="eyebrow mb-1">SIMULADOR DE ESCRITORIO</p><h3>Entrada sintética</h3></div><span class="badge text-bg-info" id="simulator-state">ACTIVO</span></div>
+          <div class="sim-sliders">
+            <label for="sim-alpha">Alpha <output id="sim-alpha-output">0°</output></label><input id="sim-alpha" type="range" min="-180" max="180" value="0" step="1">
+            <label for="sim-beta">Beta <output id="sim-beta-output">0°</output></label><input id="sim-beta" type="range" min="-90" max="90" value="0" step="1">
+            <label for="sim-gamma">Gamma <output id="sim-gamma-output">0°</output></label><input id="sim-gamma" type="range" min="-90" max="90" value="0" step="1">
+            <label for="sim-accel">Aceleración vertical <output id="sim-accel-output">0 m/s²</output></label><input id="sim-accel" type="range" min="-12" max="12" value="0" step="0.5">
+          </div>
+          <div class="sim-actions"><button class="btn btn-sm btn-outline-info" id="btn-sim-toggle">Desactivar simulador</button><button class="btn btn-sm btn-outline-warning" id="btn-shake-up">Sacudida ↑</button><button class="btn btn-sm btn-outline-warning" id="btn-shake-down">Sacudida ↓</button><button class="btn btn-sm btn-outline-secondary" id="btn-sim-neutral">Volver a neutral</button></div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="lower-grid mt-3">
+      <article class="card-panel session-panel">
+        <div class="panel-heading"><div><p class="eyebrow">PREPARACIÓN REMOTA</p><h2>Sesión futura</h2></div><span class="badge text-bg-secondary">BLOQUEADA</span></div>
+        <form id="login-form" novalidate>
+          <div class="row g-2"><div class="col-md-5"><label for="login-email">Correo</label><input class="form-control" id="login-email" type="email" autocomplete="off"></div><div class="col-md-5"><label for="login-password">Contraseña</label><input class="form-control" id="login-password" type="password" autocomplete="off"></div><div class="col-md-2 d-flex align-items-end"><button class="btn btn-outline-light w-100" type="submit">Preparar</button></div></div>
+        </form>
+        <p class="small-muted mt-2 mb-0" id="login-message">ES-02 no realiza login real ni abre WSS. El formulario conserva la integración futura.</p>
+        <div class="vehicle-selector mt-3"><label for="vehicle-select">Vehículos autorizados</label><select class="form-select" id="vehicle-select"><option value="1">Excavadora IoT · 1 · local</option></select></div>
+      </article>
+      <article class="card-panel diagnostic-panel">
+        <div class="panel-heading"><div><p class="eyebrow">DIAGNÓSTICO</p><h2>Cadena de eventos</h2></div><button class="btn btn-sm btn-outline-secondary" id="btn-clear-log">Limpiar</button></div>
+        <div class="diagnostic-grid"><div><span>Última solicitud REST</span><strong id="last-rest">—</strong></div><div><span>Respuesta HTTP</span><strong id="last-http">—</strong></div><div><span>Último evento WSS</span><strong id="last-wss">—</strong></div><div><span>Modo de muestra</span><strong id="sample-mode">SINTÉTICA</strong></div></div>
+        <ol class="event-log" id="event-log" aria-live="polite"></ol>
+      </article>
+    </section>
+  </main>
+
+  <footer class="footer container-fluid shell-width"><span>Desarrollado por Isaaias Arrieta Prado · 2026</span><span>Sin hardware · sin producción · ES-02</span></footer>
+  <script type="module" src="./assets/js/app.js"></script>
+</body>
+</html>

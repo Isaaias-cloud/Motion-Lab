@@ -1,0 +1,57 @@
+import { CONFIG, apiPath } from './config.js';
+import { sanitize } from './event-log.js';
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, details = null } = {}) { super(message); this.name = 'ApiError'; this.status = status; this.details = details; }
+}
+
+function record(value) { return value && typeof value === 'object' && !Array.isArray(value); }
+
+export function validateCommandResponse(payload, expectedId) {
+  return record(payload) && Number(payload.id_comando) === Number(expectedId) && typeof payload.message === 'string' && (payload.entregado === undefined || typeof payload.entregado === 'boolean');
+}
+
+export class ApiClient {
+  constructor({ baseUrl = CONFIG.apiBaseUrl, fetchImpl = globalThis.fetch?.bind(globalThis), timeoutMs = CONFIG.requestTimeoutMs, getAccessToken = () => null, allowRemote = CONFIG.remoteCommandsEnabled, log = { add() {} } } = {}) {
+    if (typeof fetchImpl !== 'function') throw new TypeError('Fetch no disponible');
+    this.baseUrl = String(baseUrl).replace(/\/$/, ''); this.fetchImpl = fetchImpl; this.timeoutMs = timeoutMs; this.getAccessToken = getAccessToken; this.allowRemote = Boolean(allowRemote); this.log = log;
+  }
+
+  async request(path, { method = 'GET', body, auth = true, signal } = {}) {
+    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+    const forward = () => controller.abort(); signal?.addEventListener?.('abort', forward, { once: true });
+    try {
+      const headers = { Accept: 'application/json' };
+      if (body !== undefined) { headers['Content-Type'] = 'application/json'; }
+      if (auth) { const token = this.getAccessToken(); if (token) headers.Authorization = `Bearer ${token}`; }
+      const response = await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal });
+      const text = await response.text(); let payload = null; try { payload = text ? JSON.parse(text) : null; } catch { payload = { detail: text }; }
+      if (!response.ok) throw new ApiError(`La API respondió HTTP ${response.status}`, { status: response.status, details: sanitize(payload) });
+      return payload;
+    } catch (error) {
+      if (error.name === 'AbortError') throw new ApiError('Solicitud cancelada o agotó el tiempo', { status: 0 });
+      if (error instanceof ApiError) throw error;
+      throw new ApiError('No se pudo comunicar con la API', { details: error?.message });
+    } finally { clearTimeout(timeout); signal?.removeEventListener?.('abort', forward); }
+  }
+
+  async health() { return this.request('/health', { auth: false }); }
+  async healthDb() { return this.request('/health/db', { auth: false }); }
+  async login(email, password) { if (!this.allowRemote) throw new ApiError('Login remoto bloqueado durante ES-02'); return this.request('/auth/login', { method: 'POST', auth: false, body: { email, password } }); }
+  async refresh(refreshToken) { if (!this.allowRemote) throw new ApiError('Renovación remota bloqueada durante ES-02'); return this.request('/auth/refresh', { method: 'POST', auth: false, body: { refresh_token: refreshToken } }); }
+  async logout(refreshToken) { if (!this.allowRemote) return null; return this.request('/auth/logout', { method: 'POST', body: refreshToken ? { refresh_token: refreshToken } : {} }); }
+  async me() { if (!this.allowRemote) throw new ApiError('Sesión remota bloqueada durante ES-02'); return this.request('/auth/me'); }
+  async authorizedVehicles() { return this.request('/me/vehiculos'); }
+  async commands(vehicleId) { return this.request(`/comandos/vehiculo/${encodeURIComponent(vehicleId)}`); }
+  async state(vehicleId) { return this.request(`/estado/vehiculo/${encodeURIComponent(vehicleId)}`); }
+  async history(vehicleId) { return this.request(`/vehiculos/${encodeURIComponent(vehicleId)}/historial`); }
+
+  async sendCommand() { throw new ApiError('Escrituras remotas bloqueadas durante ES-02'); }
+}
+
+export class RemoteCommandAdapter {
+  constructor({ api, enabled = CONFIG.remoteCommandsEnabled } = {}) { this.api = api; this.enabled = Boolean(enabled); }
+  sendInitial() { if (!this.enabled) return Promise.reject(new ApiError('Transporte remoto bloqueado durante ES-02')); return this.api.sendCommand(...arguments); }
+  sendRenewal() { if (!this.enabled) return Promise.reject(new ApiError('Renovación remota bloqueada durante ES-02')); return this.api.sendCommand(...arguments); }
+  sendStop() { if (!this.enabled) return Promise.reject(new ApiError('STOP remoto bloqueado durante ES-02')); return this.api.sendCommand(...arguments); }
+}
