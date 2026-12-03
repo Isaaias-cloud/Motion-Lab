@@ -28,4 +28,4 @@ El controlador aplica una única generación de operación, un único comando ac
 - `command-controller.js`: arbitraje y seguridad.
 - `api-client.js`, `auth-session.js`, `ws-client.js`: contratos futuros, con escritura remota bloqueada.
 - `simulation-adapter.js`: transporte local sin red.
-- `ui.js`, `phone-renderer.js`: presentación.
+- `ui.js`, `phone-renderer.js`: presentación, feedback de estados y matriz 3D CSS basada en orientación absoluta.

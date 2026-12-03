@@ -50,26 +50,30 @@
           <div class="readout"><span>Antigüedad</span><strong id="sample-age">—</strong><small>ms</small></div>
         </div>
         <div class="sensor-actions mt-3">
-          <button class="btn btn-primary" id="btn-sensors">Activar sensores</button>
+          <button class="btn btn-primary" id="btn-sensors"><span id="sensor-button-label">Activar sensores</span></button>
           <button class="btn btn-outline-info" id="btn-calibrate">Calibrar neutral</button>
         </div>
+        <p class="action-feedback feedback-muted" id="sensor-feedback" aria-live="polite">Acción pendiente: sensores desactivados.</p>
         <div class="calibration-line mt-2"><span>Calibración</span><strong id="calibration-state">Pendiente</strong><span class="neutral-readout">Neutral: <strong id="neutral-state">No confirmado</strong></span></div>
+        <p class="action-feedback feedback-muted" id="calibration-feedback" aria-live="polite">Calibración pendiente.</p>
       </article>
 
       <aside class="card-panel control-panel">
         <div class="panel-heading"><div><p class="eyebrow">CONTROL SEGURO</p><h2>Intención y comando</h2></div><span class="badge text-bg-secondary" id="control-state">DESARMADO</span></div>
-        <div class="gesture-display"><span>Gesto reconocido</span><strong id="gesture-name">DETENER</strong><small id="gesture-reason">Neutral o sin datos válidos</small></div>
-        <div class="command-display"><span>Comando seleccionado</span><strong id="command-name">DETENER</strong><code id="command-code">código 0</code></div>
+        <div class="gesture-display"><span>Gesto candidato</span><strong id="gesture-candidate">DETENER</strong><small id="gesture-stability">Estabilidad: 0 ms</small><div class="confirmed-gesture"><span>Gesto confirmado</span><strong id="gesture-name">DETENER</strong></div><small id="gesture-reason">Neutral o sin datos válidos</small><small id="relative-angles">Ángulos relativos: calibra neutral</small></div>
+        <div class="command-display"><span>Comando seleccionado</span><strong id="command-name">DETENER</strong><code id="command-code">código 0</code><small id="command-acceptance">Sin aceptación local</small></div>
         <div class="safety-note"><span class="status-dot dot-warning"></span><span id="safety-message">El transporte remoto está bloqueado durante ES-03.</span></div>
         <div class="control-actions-bar">
           <button class="btn btn-danger btn-stop" id="btn-stop">■ DETENER</button>
           <button class="btn btn-success btn-hold" id="btn-hold">Mantener para habilitar</button>
         </div>
+        <p class="hold-state" id="hold-state">Habilitación: liberada</p>
         <div class="aux-actions" aria-label="Comandos auxiliares">
           <button class="btn btn-outline-light" data-command-code="5">Ruido</button>
           <button class="btn btn-outline-light" data-command-code="6">Velocidad</button>
           <button class="btn btn-outline-light" data-command-code="8">Luz</button>
         </div>
+        <p class="action-feedback feedback-muted" id="button-feedback" aria-live="polite">Acción de botón: ninguna.</p>
         <div class="simulator-card">
           <div class="d-flex justify-content-between align-items-center"><div><p class="eyebrow mb-1">SIMULADOR DE ESCRITORIO</p><h3>Entrada sintética</h3></div><span class="badge text-bg-info" id="simulator-state">ACTIVO</span></div>
           <div class="sim-sliders">
@@ -94,7 +98,7 @@
       </article>
       <article class="card-panel diagnostic-panel">
         <div class="panel-heading"><div><p class="eyebrow">DIAGNÓSTICO</p><h2>Cadena de eventos</h2></div><button class="btn btn-sm btn-outline-secondary" id="btn-clear-log">Limpiar</button></div>
-        <div class="diagnostic-grid"><div><span>Última solicitud REST</span><strong id="last-rest">—</strong></div><div><span>Respuesta HTTP</span><strong id="last-http">—</strong></div><div><span>Último evento WSS</span><strong id="last-wss">—</strong></div><div><span>Modo de muestra</span><strong id="sample-mode">SINTÉTICA</strong></div></div>
+        <div class="diagnostic-grid"><div><span>Última solicitud REST</span><strong id="last-rest">—</strong></div><div><span>Respuesta HTTP</span><strong id="last-http">—</strong></div><div><span>Último evento WSS</span><strong id="last-wss">—</strong></div><div><span>Modo de muestra</span><strong id="sample-mode">SINTÉTICA</strong></div><div><span>Última acción</span><strong id="last-action">—</strong></div></div>
         <ol class="event-log" id="event-log" aria-live="polite"></ol>
       </article>
     </section>

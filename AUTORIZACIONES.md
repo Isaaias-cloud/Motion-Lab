@@ -8,6 +8,10 @@ Autorizado escribir únicamente dentro de `IoT_Motion_Lab`, crear commits locale
 
 Se permite corregir compatibilidad móvil, preparar rutas estáticas, documentar GitHub Pages y probar contratos con mocks dentro del workspace. No se autoriza iniciar sesión real, consultar API/RDS de producción, abrir WSS real ni ejecutar `POST /vehiculos/{id_vehiculo}/comando`.
 
+## ES-04.1 preparada localmente
+
+La corrección de orientación 3D, el feedback visual y sus pruebas matemáticas son cambios locales autorizados. No habilitan login, WSS, REST de comandos, hardware ni publicación.
+
 ## Bloqueos vigentes
 
 - REST de escritura real: bloqueado por `CONFIG.remoteCommandsEnabled: false`.

@@ -1,7 +1,7 @@
-# Estado actual — ES-03
+# Estado actual — ES-04.1
 
 **Fecha:** 2026-12-03
-**Fase:** ES-03 preparada localmente; validación real pendiente
+**Fase:** ES-04.1 preparada localmente; validación visual real pendiente
 **Modo:** simulación local; transporte remoto bloqueado
 **Hardware:** no conectado
 **Producción:** no utilizada
@@ -21,15 +21,18 @@
 - Cliente WSS observador valida vehículo/evento, evita sesiones anteriores y trata expiración JWT sin reconexión automática.
 - SensorManager exige contexto seguro cuando el navegador lo reporta, solicita permisos desde interacción explícita y detiene estado/listeners correctamente.
 - `.nojekyll` y rutas relativas preparadas para un subdirectorio de GitHub Pages.
+- Renderizador 3D basado en `Rz(alpha) · Rx(beta) · Ry(gamma)`, conversión explícita a CSS `matrix3d` y representación frontal/posterior del teléfono.
+- Feedback visible para permisos, calibración, candidato/gesto confirmado, habilitación mantenida, aceptación local y bloqueos.
 - Pruebas unitarias e integración aisladas.
 
-## Pendiente de ES-03
+## Pendiente de ES-04.1
 
 - Validación en teléfono Android/iOS real.
 - Confirmación física de signos beta, gamma y alpha.
 - Validación de permisos en navegadores reales.
 - Medición de sensibilidad y frecuencia de eventos.
 - Cualquier sesión REST/WSS autenticada requiere autorización posterior; las pruebas de esta fase usan mocks.
+- Confirmación visual desde el teléfono de alpha, beta, gamma y rotaciones combinadas.
 
 ## No realizado
 
@@ -38,10 +41,11 @@
 - RDS, AWS, CORS, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-03
+## Verificación ES-04.1
 
-- Suite automatizada: 24 pruebas aprobadas después de las correcciones locales.
+- Suite automatizada: 29 pruebas aprobadas después de las correcciones locales.
 - `npm run check`: aprobado.
-- Teléfono Android/iOS real: no probado desde este entorno.
+- Teléfono Android/iOS real: la adquisición fue validada por el usuario; el nuevo renderizador aún requiere comprobación visual posterior.
+- Precisión absoluta/magnética: no garantizada por el navegador.
 - WSS de producción: no probado; únicamente se probó el adaptador con WebSocket falso.
 - Hardware y movimiento físico: no conectados ni verificados.
