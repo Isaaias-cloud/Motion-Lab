@@ -41,6 +41,7 @@ export class CommandController {
     this.inFlightAbort = null;
     this.stopInFlight = null;
     this.incidentActive = false;
+    this.neutralRequired = false;
   }
 
   setCatalog(catalog, vehicleId = this.vehicleId) {
@@ -54,13 +55,22 @@ export class CommandController {
   setRemoteAdapter(adapter) { this.remoteAdapter = adapter; return adapter; }
 
   emit(reason = '') {
-    this.onState({ state: this.state, armed: this.armed, hold: this.hold, candidate: this.gestureCandidate, validated: this.validatedGesture, active: this.active, activeCode: this.logicalActiveCode, lastRequestedCode: this.lastRequestedCode, requestInFlight: Boolean(this.inFlight || this.stopInFlight), lastAcceptedCode: this.lastAcceptedCode, lastWssEvent: this.lastWssEvent, generation: this.generation, reason, mode: this.mode });
+    this.onState({ state: this.state, armed: this.armed, hold: this.hold, candidate: this.gestureCandidate, validated: this.validatedGesture, active: this.active, activeCode: this.logicalActiveCode, requestInFlight: Boolean(this.inFlight || this.stopInFlight), lastAcceptedCode: this.lastAcceptedCode, lastWssEvent: this.lastWssEvent, neutralRequired: this.neutralRequired, generation: this.generation, reason, mode: this.mode });
   }
 
   resetGestureLatch() {
     this.gestureCandidate = null;
     this.validatedGesture = null;
     this.logicalActiveCode = null;
+    this.neutralRequired = false;
+  }
+
+  requireNeutral(reason = 'Neutral requerida antes de continuar') {
+    this.neutralRequired = true;
+    this.gestureCandidate = null;
+    this.validatedGesture = null;
+    this.emit(reason);
+    return true;
   }
 
   setContext({ sensorActive = this.sensorActive, calibrated = this.calibrated, neutral = this.neutral } = {}) {
@@ -169,7 +179,7 @@ export class CommandController {
         if (generation !== this.generation) return false;
         if (!response?.ok) throw new Error('Respuesta de transporte inválida');
         this.lastAcceptedCode = Number(code);
-        if (source === 'button') this.schedulePulseStop(generation, command);
+        if (source === 'button' || source === 'shake') this.schedulePulseStop(generation, command);
         this.emit(this.mode === MODES.LOCAL ? 'comando simulado' : 'respuesta REST recibida; evento WSS pendiente');
         return true;
       } catch (error) {
@@ -191,10 +201,16 @@ export class CommandController {
     const code = Number(result.code ?? result.candidateCode);
     if (!Number.isInteger(code)) return;
     this.validatedGesture = code;
+    if (this.neutralRequired && code !== CONFIG.stopCode && !result.explicit) {
+      this.emit('Neutral requerida antes de aceptar otro gesto');
+      return;
+    }
     if (code === CONFIG.stopCode || result.stop || result.interpretation === 'CONFLICT') {
+      if (this.neutralRequired && code === CONFIG.stopCode && result.stable !== false) this.neutralRequired = false;
       if (result.stable !== false && (this.active || this.armed || result.explicit)) void this.stop(result.reason ?? 'DETENER', Boolean(result.explicit), { keepEnabled: this.enablement === 'latch' && !result.explicit });
       return;
     }
+    if (result.source === 'shake') this.requireNeutral('Sacudida completada; neutral requerida antes de continuar');
     void this.dispatch(code, result.source ?? 'gesture');
   }
 

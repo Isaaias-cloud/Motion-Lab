@@ -2,77 +2,74 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ShakeEngine } from '../assets/js/shake-engine.js';
 
-test('reconoce una sacudida ascendente y bloquea el doble conteo', () => {
-  const engine = new ShakeEngine();
-  assert.equal(engine.update({ verticalAcceleration: 8, quality: 'good' }, 0).code, null);
-  assert.equal(engine.update({ verticalAcceleration: 0, quality: 'good' }, 150).code, 12);
-  assert.equal(engine.update({ verticalAcceleration: -8, quality: 'good' }, 200).code, null);
-  assert.match(engine.update({ verticalAcceleration: 0, quality: 'good' }, 1100).reason, /neutral|Neutral/);
-});
+function pulse(engine, input, start = 0) {
+  assert.equal(engine.update(input, start).code, null);
+  return engine.update({ dynamicMagnitude: 0, verticalAcceleration: 0, horizontalMagnitude: 0, quality: 'good' }, start + 150);
+}
 
-test('descarta calidad insuficiente y frenado fuera de ventana', () => {
+test('una sacudida vertical genera ACTIVAR_RUIDO una sola vez', () => {
   const engine = new ShakeEngine();
-  assert.equal(engine.update({ verticalAcceleration: 8, quality: 'insufficient' }, 0).code, null);
-  assert.equal(engine.update({ verticalAcceleration: 8, quality: 'good' }, 0).code, null);
-  assert.equal(engine.update({ verticalAcceleration: -8, quality: 'good' }, 400).code, null);
+  const result = pulse(engine, { verticalAcceleration: 8, quality: 'good' });
+  assert.equal(result.code, 5);
+  assert.equal(result.name, 'ACTIVAR_RUIDO');
+  assert.equal(engine.update({ verticalAcceleration: -8, quality: 'good' }, 200).code, null);
+  assert.equal(engine.update({ verticalAcceleration: 0, quality: 'good' }, 1100).code, null);
   assert.equal(engine.state, 'IDLE');
 });
 
-test('reconoce una sacudida horizontal alternada como ACTIVAR_RUIDO', () => {
-  const engine = new ShakeEngine();
-  assert.equal(engine.update({ verticalAcceleration: 0, horizontalX: 8, horizontalZ: 0, quality: 'good' }, 0).code, null);
-  const result = engine.update({ verticalAcceleration: 0, horizontalX: -8, horizontalZ: 0, quality: 'good' }, 150);
-  assert.equal(result.code, 5);
-  assert.equal(result.name, 'ACTIVAR_RUIDO');
-  assert.match(result.reason, /horizontal/);
-  assert.equal(engine.update({ verticalAcceleration: 0, horizontalX: 8, horizontalZ: 0, quality: 'good' }, 200).code, null);
-  assert.match(engine.update({ verticalAcceleration: 0, horizontalX: 0, horizontalZ: 0, quality: 'good' }, 1100).reason, /neutral|Neutral/);
+test('reconoce sacudidas horizontales y diagonales sin dirección', () => {
+  for (const input of [
+    { horizontalX: 8, horizontalZ: 0, verticalAcceleration: 0 },
+    { horizontalX: -6, horizontalZ: 6, verticalAcceleration: 0 },
+    { horizontalX: 4, horizontalZ: 4, verticalAcceleration: 4 },
+  ]) {
+    const result = pulse(new ShakeEngine(), { ...input, quality: 'good' });
+    assert.equal(result.code, 5);
+  }
 });
 
-test('registra máximos, duración, umbral y resultado de sacudida vertical', () => {
+test('gravedad estática compensada no activa la sacudida', () => {
+  const engine = new ShakeEngine();
+  assert.equal(engine.update({ verticalAcceleration: 0, horizontalMagnitude: 0, quality: 'estimated', gravityCompensated: true }, 0).code, null);
+  assert.equal(engine.state, 'IDLE');
+});
+
+test('calidad estimada sin compensación y muestras inválidas se rechazan', () => {
+  const engine = new ShakeEngine();
+  assert.equal(engine.update({ verticalAcceleration: 8, quality: 'estimated' }, 0).code, null);
+  assert.equal(engine.update({ verticalAcceleration: null, quality: 'good' }, 100).code, null);
+  assert.equal(engine.state, 'IDLE');
+});
+
+test('umbral, ventana y recuperación evitan activaciones repetidas', () => {
+  const engine = new ShakeEngine({ threshold: 4, minMs: 80, maxMs: 220, lockoutMs: 800 });
+  assert.equal(pulse(engine, { dynamicMagnitude: 5, quality: 'good' }, 0).code, 5);
+  assert.equal(engine.update({ dynamicMagnitude: 5, quality: 'good' }, 200).code, null);
+  assert.equal(engine.update({ dynamicMagnitude: 0, quality: 'good' }, 899).code, null);
+  assert.equal(engine.update({ dynamicMagnitude: 0, quality: 'good' }, 1000).code, null);
+  assert.equal(pulse(engine, { dynamicMagnitude: 5, quality: 'good' }, 1100).code, 5);
+});
+
+test('una sacudida sostenida fuera de ventana no genera comando', () => {
+  const engine = new ShakeEngine();
+  assert.equal(engine.update({ dynamicMagnitude: 8, quality: 'good' }, 0).code, null);
+  assert.equal(engine.update({ dynamicMagnitude: 8, quality: 'good' }, 400).code, null);
+  assert.equal(engine.state, 'IDLE');
+  assert.match(engine.lastDiagnostic.reason, /vencida/);
+});
+
+test('diagnóstico registra pico, duración, umbral y código 5', () => {
   const engine = new ShakeEngine({ wallClock: () => '2026-12-03T12:34:56.000Z' });
-  engine.update({ verticalAcceleration: 7, horizontalX: 0, horizontalZ: 0, quality: 'good' }, 100);
-  const result = engine.update({ verticalAcceleration: -4, horizontalX: 0, horizontalZ: 0, quality: 'good' }, 230);
-  assert.equal(result.code, 12);
+  engine.update({ dynamicMagnitude: 7, quality: 'good' }, 100);
+  const result = engine.update({ dynamicMagnitude: 0, quality: 'good' }, 230);
+  assert.equal(result.code, 5);
   assert.deepEqual(result.diagnostic, {
-    verticalPositiveMax: 7,
-    verticalNegativeMin: -4,
+    peakMagnitude: 7,
     durationMs: 130,
     thresholdMps2: 5,
-    direction: 'ascendente',
     result: 'CONFIRMADA',
-    reason: 'Sacudida ascendente reconocida',
-    command: 'MIRAR_ARRIBA',
+    reason: 'Sacudida reconocida',
+    command: 'ACTIVAR_RUIDO',
     recognizedAt: '2026-12-03T12:34:56.000Z',
   });
-  assert.equal(engine.update({ verticalAcceleration: 0, horizontalX: 0, horizontalZ: 0, quality: 'good' }, 1100).diagnostic.result, 'CONFIRMADA');
-});
-
-test('acepta distintas intensidades y frecuencias dentro de parámetros configurables', () => {
-  const fast = new ShakeEngine({ threshold: 4, minMs: 80, maxMs: 220 });
-  assert.equal(fast.update({ verticalAcceleration: 5, quality: 'good' }, 0).code, null);
-  assert.equal(fast.update({ verticalAcceleration: 0, quality: 'good' }, 90).code, 12);
-  const slow = new ShakeEngine({ threshold: 4, minMs: 80, maxMs: 220 });
-  slow.update({ verticalAcceleration: -5, quality: 'good' }, 0);
-  assert.equal(slow.update({ verticalAcceleration: 0, quality: 'good' }, 221).code, null);
-  assert.match(slow.reason, /vencida/);
-});
-
-test('conserva sacudida vertical descendente y no duplica activaciones', () => {
-  const engine = new ShakeEngine();
-  assert.equal(engine.update({ verticalAcceleration: -8, horizontalX: 0, horizontalZ: 0, quality: 'good' }, 0).code, null);
-  assert.equal(engine.update({ verticalAcceleration: 0, horizontalX: 0, horizontalZ: 0, quality: 'good' }, 150).code, 13);
-  assert.equal(engine.update({ verticalAcceleration: 8, horizontalX: 0, horizontalZ: 0, quality: 'good' }, 200).code, null);
-});
-
-test('rechaza ruido y movimientos ambiguos sin generar comandos', () => {
-  const noise = new ShakeEngine();
-  assert.equal(noise.update({ verticalAcceleration: 1, horizontalX: 2, horizontalZ: 1, quality: 'good' }, 0).code, null);
-  assert.match(noise.update({ verticalAcceleration: 0, horizontalX: 0, horizontalZ: 0, quality: 'good' }, 100).reason, /Listo|neutral/i);
-  const ambiguous = new ShakeEngine();
-  const result = ambiguous.update({ verticalAcceleration: 8, horizontalX: 8, horizontalZ: 0, quality: 'good' }, 0);
-  assert.equal(result.code, null);
-  assert.equal(ambiguous.state, 'IDLE');
-  assert.match(result.reason, /ambigua/);
-  assert.equal(result.diagnostic.result, 'RECHAZADA');
 });

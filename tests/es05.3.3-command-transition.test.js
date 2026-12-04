@@ -105,6 +105,26 @@ test('un botón temporizado envía una orden y un DETENER, y permite otra activa
   assert.deepEqual(calls.map((call) => call.code), [12, 0, 12]);
 });
 
+test('una sacudida remota usa código 5, finaliza con un DETENER y exige neutral', async () => {
+  let scheduled;
+  const { controller, calls } = createRemoteController();
+  controller.schedule = (callback) => { scheduled = callback; return callback; };
+  controller.onInterpretation({ code: 5, name: 'ACTIVAR_RUIDO', stable: true, source: 'shake', reason: 'Sacudida reconocida' });
+  await tick();
+  assert.deepEqual(calls.map((call) => call.code), [5]);
+  assert.equal(controller.neutralRequired, true);
+  controller.onInterpretation({ code: 1, stable: true, source: 'orientation', reason: 'Movimiento previo' });
+  await tick();
+  assert.deepEqual(calls.map((call) => call.code), [5]);
+  scheduled();
+  await tick();
+  assert.deepEqual(calls.map((call) => call.code), [5, 0]);
+  controller.onInterpretation({ code: 0, stable: true, source: 'orientation', reason: 'Neutral' });
+  controller.onInterpretation({ code: 1, stable: true, source: 'orientation', reason: 'Nuevo movimiento' });
+  await tick();
+  assert.deepEqual(calls.map((call) => call.code), [5, 0, 1]);
+});
+
 test('una pérdida crítica deshabilita una sola vez y la recuperación permite habilitación manual sin rearme', async () => {
   let safetyCalls = 0;
   const { controller, calls } = createRemoteController({ onSafety: () => { safetyCalls += 1; } });

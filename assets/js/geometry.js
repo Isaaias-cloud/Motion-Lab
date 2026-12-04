@@ -1,4 +1,5 @@
 export const EPSILON = 1e-6;
+export const STANDARD_GRAVITY_MPS2 = 9.80665;
 
 export function finite(value) {
   return typeof value === 'number' && Number.isFinite(value);
@@ -78,7 +79,13 @@ export function worldAcceleration({ acceleration, accelerationIncludingGravity, 
   if (!source || !orientation) return { x: null, y: null, z: null, horizontalMagnitude: null, source: source?.source ?? 'unavailable', quality: 'insufficient' };
   const world = deviceToWorld(source.vector, orientation, screenAngle);
   if (!world || !finite(world.x) || !finite(world.y) || !finite(world.z)) return { x: null, y: null, z: null, horizontalMagnitude: null, source: source.source, quality: 'insufficient' };
-  return { x: world.x, y: world.y, z: world.z, horizontalMagnitude: Math.hypot(world.x, world.z), source: source.source, quality: source.source === 'acceleration' ? 'good' : 'estimated' };
+  const gravity = source.source === 'acceleration'
+    ? 0
+    : Math.abs(world.y - STANDARD_GRAVITY_MPS2) <= Math.abs(world.y + STANDARD_GRAVITY_MPS2)
+      ? STANDARD_GRAVITY_MPS2
+      : -STANDARD_GRAVITY_MPS2;
+  const dynamic = { x: world.x, y: world.y - gravity, z: world.z };
+  return { x: dynamic.x, y: dynamic.y, z: dynamic.z, horizontalMagnitude: Math.hypot(dynamic.x, dynamic.z), source: source.source, quality: source.source === 'acceleration' ? 'good' : 'estimated', gravityCompensated: source.source === 'accelerationIncludingGravity' };
 }
 
 export function worldVerticalAcceleration(options = {}) {

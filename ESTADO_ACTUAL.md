@@ -1,7 +1,7 @@
-# Estado actual — ES-05.3.3
+# Estado actual — ES-05.3.4
 
 **Fecha:** 2026-12-04
-**Fase:** ES-05.3.3 corregida localmente; deduplicación confirmada en pruebas y Chrome
+**Fase:** ES-05.3.4 corregida localmente; WSS y mapeo final confirmados en pruebas
 **Modo:** login obligatorio; simulación local por defecto después de autenticarse
 **Hardware:** no conectado
 **Producción:** solo se intentaron GET públicos de diagnóstico; sin autenticación, escrituras ni WSS
@@ -32,6 +32,9 @@
 - Neutral estable inicial produce como máximo un `DETENER`; neutral sostenido no repite; una transición movimiento → neutral produce uno; una nueva activación deliberada tras neutral vuelve a permitirse.
 - Solo hay una solicitud de transporte en vuelo, sin cola ni reintento automático de resultado desconocido; `DETENER` conserva prioridad y los botones/pulsos usan la misma deduplicación.
 - Los eventos WSS se registran como observación y nunca originan REST. Una pérdida WSS invalida candidatos, deshabilita control una vez y conserva la reconexión sin rearme ni replay automático.
+- `WsClient` conserva una sola conexión vigente, generaciones para callbacks obsoletos, backoff sin timers duplicados, `readyState`, código/motivo de cierre, último evento y número de intento en un diagnóstico compacto sin JWT ni URLs autenticadas.
+- Un evento WSS `error` con socket `OPEN` queda registrado como diagnóstico y no marca pérdida; el control solo se bloquea cuando el socket realmente deja de estar abierto. REST, API, RDS y WSS permanecen separados.
+- Los errores REST no cambian artificialmente el indicador WSS. Las excepciones de procesamiento de mensajes se registran sin cerrar ni recrear la conexión automáticamente.
 - La renovación de sesión usa `expires_in` o la expiración real del servidor; no se fija una vigencia de 900 ni 14400 segundos.
 - Se corrigió la invocación de temporizadores nativos almacenados como callbacks: `AuthSession`, `Connectivity`, `WsClient` y `CommandController` preservan el contexto global al usar `setTimeout`/`clearTimeout`.
 - La autorización de prueba remota ya no exige un mensaje WSS recibido durante los últimos 30 segundos: exige sesión autenticada, estado WSS `CONNECTED`, socket abierto y correspondencia con el vehículo seleccionado.
@@ -44,9 +47,11 @@
 - Reconocimiento de gestos desacoplado de la habilitación: candidato, confirmación, estabilidad y motivo permanecen visibles aunque el comando esté bloqueado.
 - Bloqueo de comandos con motivo visible, neutral que conserva la habilitación local y deduplicación de `reading` en el log de diagnóstico.
 - Direcciones corregidas en la interpretación: beta y alpha invertidos respecto al sentido anterior; gamma conservado.
-- Sacudida horizontal basada en aceleración lineal transformada al mundo, alternancia de dirección, rechazo de ambigüedad y código local 5.
-- Feedback de candidato, dirección, aceleración horizontal/vertical, confirmación, motivo y bloqueo.
-- Diagnóstico persistente de la última sacudida vertical con máximos, duración, umbral, resultado, motivo, comando aceptado y hora.
+- En modo VERTICAL, beta positiva/negativa conserva 12/13 y gamma negativa/positiva produce 9/10 para la pala. Alpha conserva 9/10; alpha y gamma coincidentes se consolidan y los conflictos producen DETENER.
+- En modo HORIZONTAL se conservan gamma > −25°/gamma < −40° para 1/3 y beta relativo para 2/4, con transición y neutral sin cambios.
+- `ShakeEngine` reconoce una sola magnitud dinámica en cualquier eje, diagonal y modo; usa umbral 5 m/s², recuperación por debajo de 35% y bloqueo de 800 ms. La gravedad estática se compensa cuando solo existe `accelerationIncludingGravity`.
+- La sacudida genera únicamente código 5, activa el pulso temporizado del `CommandController`, produce un solo DETENER al finalizar y exige neutral antes de aceptar orientación posterior. LUZ 8, VELOCIDAD 6 y DETENER 0 permanecen como botones.
+- Feedback y diagnóstico muestran magnitud dinámica, pico, duración, umbral, resultado, motivo y comando aceptado.
 - Botones manuales `MIRAR_ARRIBA` y `MIRAR_ABAJO` integrados al mismo catálogo/controlador y pulso local temporizado con retorno a DETENER.
 - Máquina pura de modos VERTICAL/TRANSICION/HORIZONTAL/ORIENTACION_NO_VALIDA, con estabilidad, histéresis y referencias independientes.
 - En transición se cancela el comando activo, se prioriza STOP, se invalidan candidatos y se exige neutral antes de aceptar gestos del modo nuevo.
@@ -72,6 +77,13 @@
 - Confirmación del usuario desde la página publicada/Postman de exactamente un evento REST/WSS por cada transición deliberada, incluyendo neutral inicial, movimiento → neutral y una nueva activación posterior.
 - Confirmación del usuario de comportamiento ante una desconexión WSS real; la causa de la desconexión sigue sin determinarse.
 
+## Pendiente de ES-05.3.4
+
+- Confirmación del usuario desde teléfono y cliente WSS externo de una sesión prolongada con WSS estable durante varios comandos.
+- Confirmación del usuario de que el cliente WSS interno conserva su conexión real después de movimientos y de que una desconexión real se recupera sin rearme automático.
+- Medición en dispositivos concretos de la disponibilidad de aceleración lineal y de la adecuación del umbral de 5 m/s²; la prueba local no sustituye sensores físicos.
+- Confirmación del usuario desde la página publicada/Postman de las secuencias verticales 9/10, beta 12/13, sacudida 5 y botones 6/8.
+
 ## No realizado
 
 - Prueba remota manual y escritura real derivada de las APIs, aún no ejecutadas por Codex.
@@ -79,13 +91,14 @@
 - Acceso directo a RDS/AWS, cambios de CORS, Caddy, EC2, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-05.3.3
+## Verificación ES-05.3.4
 
-- Suite automatizada: 82 pruebas aprobadas; se conservaron las 73 previas y se agregaron regresiones para transiciones validadas, neutral sostenido, solicitud lenta, prioridad de DETENER, eventos WSS sin REST, botones/pulsos, incidentes y recuperación manual.
+- Suite automatizada previa: 82 pruebas aprobadas; se conservaron y ampliaron con las regresiones ES-05.3.4.
 - `npm run check`: aprobado.
 - `git diff --check`: aprobado.
 - Arnés local en Chrome con 60 muestras neutrales y respuesta simulada de 20 ms: antes de la corrección, 60 solicitudes/60 `DETENER`; después, 1 solicitud/1 `DETENER`, máximo 1 en vuelo.
 - Secuencia local `neutral → AVANZAR → neutral → AVANZAR → neutral`: `[0, 1, 0, 1, 0]`.
+- Suite ES-05.3.4: 89 pruebas aprobadas; se agregaron regresiones WSS, generación/callbacks obsoletos, readyState, excepciones de mensajes, gamma vertical, consolidación alpha/gamma, sacudidas por magnitud, diagonales, gravedad estática, pulso remoto y neutral posterior.
 - Chrome local con respuestas simuladas: `auth: ok`, `API: AVAILABLE`, `RDS: CONNECTED`; el error reproducido desapareció.
 - Harness local WSS en Chrome: `socket_open: true`, `authenticated: true`, `vehicle: 4`, `old_message_freshness_gate_would_block: true`, `new_open_auth_vehicle_gate_allows: true`, `device_required: false`; se recibió `estado_actual` sin convertirlo en prueba física.
 - Stack sanitizado previo: `TypeError: Illegal invocation` en `AuthSession.scheduleRefresh` durante `AuthSession.setTokens`, antes de `GET /auth/me`.
@@ -96,3 +109,4 @@
 - No hay firmware definitivo disponible en los proyectos inspeccionados; la seguridad ante reconexión física no puede garantizarse desde el frontend.
 - Hardware y movimiento físico: no conectados ni verificados.
 - La corrección no se declara validada en producción ni físicamente hasta que el usuario confirme la prueba desde el teléfono/página publicada y Postman.
+- No se ejecutaron comandos contra producción ni se conectó hardware durante ES-05.3.4.

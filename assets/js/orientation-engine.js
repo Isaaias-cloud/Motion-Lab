@@ -54,23 +54,27 @@ export class OrientationEngine {
     const alpha = relative.alpha * p.alphaRightSign;
     const tiltLimit = (this.lastStableCode === 0 ? p.deadZoneTilt : Math.max(0, p.deadZoneTilt - p.hysteresis));
     const rotationLimit = (this.lastStableCode === 0 ? p.deadZoneRotation : Math.max(0, p.deadZoneRotation - p.hysteresis));
-    const tiltActive = Math.abs(beta) > tiltLimit || Math.abs(gamma) > tiltLimit;
     const rotationActive = Math.abs(alpha) > rotationLimit;
-    if (tiltActive && rotationActive) return { code: 0, name: NAMES[0], reason: 'Conflicto entre inclinación y rotación' };
-    if (tiltActive) {
-      if (Math.abs(beta) > tiltLimit && Math.abs(gamma) > tiltLimit) {
-        return { code: 0, name: NAMES[0], reason: 'Conflicto entre ejes de inclinación' };
-      }
-      if (Math.abs(beta) >= Math.abs(gamma)) {
+    const betaActive = Math.abs(beta) > tiltLimit;
+    const gammaActive = Math.abs(gamma) > tiltLimit;
+    const alphaCode = alpha > 0 ? 10 : 9;
+    const gammaCode = gamma > 0 ? 10 : 9;
+    if (betaActive && (gammaActive || rotationActive)) return { code: 0, name: NAMES[0], reason: 'Conflicto entre ejes de inclinación y pala' };
+    if (betaActive || gammaActive) {
+      if (betaActive) {
         return beta > 0 ? { code: 13, name: NAMES[13], reason: 'Beta hacia abajo' }
           : { code: 12, name: NAMES[12], reason: 'Beta hacia arriba' };
       }
-      return gamma > 0 ? { code: 4, name: NAMES[4], reason: 'Gamma hacia la derecha' }
-        : { code: 2, name: NAMES[2], reason: 'Gamma hacia la izquierda' };
+      if (rotationActive) return gammaCode === alphaCode
+        ? { code: gammaCode, name: NAMES[gammaCode], reason: 'Gamma y alpha hacia la misma pala' }
+        : { code: 0, name: NAMES[0], reason: 'Conflicto entre gamma y alpha de pala' };
+      return gammaCode === 9
+        ? { code: 9, name: NAMES[9], reason: 'Gamma hacia la pala izquierda' }
+        : { code: 10, name: NAMES[10], reason: 'Gamma hacia la pala derecha' };
     }
     if (rotationActive) {
-      return alpha > 0 ? { code: 10, name: NAMES[10], reason: 'Alpha hacia la derecha' }
-        : { code: 9, name: NAMES[9], reason: 'Alpha hacia la izquierda' };
+      return alphaCode === 9 ? { code: 9, name: NAMES[9], reason: 'Alpha hacia la pala izquierda' }
+        : { code: 10, name: NAMES[10], reason: 'Alpha hacia la pala derecha' };
     }
     return { code: 0, name: NAMES[0], reason: 'Neutral' };
   }

@@ -2,7 +2,7 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-05.3.3
+## Estado de ES-05.3.4
 
 La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
@@ -13,6 +13,8 @@ ES-05.3.1 corrige la pérdida de contexto de `setTimeout` nativo en navegador du
 ES-05.3.2 corrige el bloqueo interno de la prueba remota cuando el WSS autenticado permanece abierto sin mensajes recientes por ausencia de hardware. La autorización usa el socket abierto, la sesión vigente y el vehículo seleccionado, mientras que el estado físico del dispositivo continúa siendo una barrera separada. Esta corrección fue verificada con un harness local en Chrome; aún requiere confirmación del usuario desde la página publicada y el teléfono.
 
 ES-05.3.3 centraliza las solicitudes en `CommandController` y deduplica el despacho por transición de gesto validada. Neutral sostenido, eventos WSS y polling no generan tormentas de `DETENER`; solo se permite una solicitud de transporte en vuelo y el control remoto se deshabilita una sola vez ante un incidente. La corrección fue verificada con pruebas automatizadas y un arnés local en Chrome con respuesta REST lenta; aún requiere confirmación del usuario desde la página publicada y Postman.
+
+ES-05.3.4 estabiliza el diagnóstico WSS sin confundir un evento `error` con una pérdida cuando el socket sigue `OPEN`, conserva generaciones para ignorar callbacks obsoletos y muestra diagnóstico compacto sin credenciales. En vertical, beta controla arriba/abajo y alpha/gamma controlan la pala; en horizontal se conservan los ejes aprobados. La sacudida es un único gesto de magnitud dinámica que solicita código 5, usa un pulso temporizado y exige neutral antes de aceptar orientación posterior.
 
 ## Ejecución local
 
@@ -59,7 +61,7 @@ Si llega `device_connected` o `device_ready`, el modo remoto se deshabilita, se 
 
 Esta fase no confirma disponibilidad de producción ni movimiento físico. Una respuesta REST, un evento WSS o un ACK no equivale a ejecución del vehículo.
 
-El simulador modifica alpha, beta, gamma y aceleración vertical; también ofrece sacudidas ascendentes/descendentes. Las muestras sintéticas se marcan como `SINTÉTICA` y los eventos como `SIMULADO`.
+El simulador modifica alpha, beta, gamma y aceleración dinámica; también ofrece una sacudida sintética única. Las muestras sintéticas se marcan como `SINTÉTICA` y los eventos como `SIMULADO`.
 
 ## Gestos
 
@@ -68,8 +70,8 @@ El simulador modifica alpha, beta, gamma y aceleración vertical; también ofrec
 | Cualquier modo | Neutral / conflicto | 0 | DETENER |
 | VERTICAL | Beta positiva | 12 | MIRAR_ARRIBA |
 | VERTICAL | Beta negativa | 13 | MIRAR_ABAJO |
-| VERTICAL | Gamma negativa | 2 | GIRAR_IZQUIERDA |
-| VERTICAL | Gamma positiva | 4 | GIRAR_DERECHA |
+| VERTICAL | Gamma negativa | 9 | GIRAR_PALA_IZQUIERDA |
+| VERTICAL | Gamma positiva | 10 | GIRAR_PALA_DERECHA |
 | VERTICAL | Alpha positiva | 9 | GIRAR_PALA_IZQUIERDA |
 | VERTICAL | Alpha negativa | 10 | GIRAR_PALA_DERECHA |
 | HORIZONTAL | Gamma > −25° | 1 | AVANZAR |
@@ -79,8 +81,7 @@ El simulador modifica alpha, beta, gamma y aceleración vertical; también ofrec
 | Cualquier modo | Botón | 5 | ACTIVAR_RUIDO |
 | Cualquier modo | Botón | 6 | VELOCIDAD |
 | Cualquier modo | Botón | 8 | LUZ |
-| Cualquier modo | Sacudida vertical ascendente | 12 | MIRAR_ARRIBA |
-| Cualquier modo | Sacudida vertical descendente | 13 | MIRAR_ABAJO |
+| Cualquier modo | Sacudida de magnitud dinámica | 5 | ACTIVAR_RUIDO |
 
 El código 7 queda reservado. El código 11 no se envía remotamente; cualquier representación local debe conservar la etiqueta `SIMULADO`.
 
@@ -105,6 +106,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-05.3.1: corrección de Illegal invocation](docs/es05.3.1-illegal-invocation.md)
 - [ES-05.3.2: disponibilidad WSS para prueba remota](docs/es05.3.2-wss-remoto.md)
 - [ES-05.3.3: deduplicación de comandos por transición](docs/es05.3.3-deduplicacion-comandos.md)
+- [ES-05.3.4: WSS y gestos finales](docs/es05.3.4-wss-gestos-finales.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

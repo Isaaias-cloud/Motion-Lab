@@ -25,6 +25,16 @@ test('expone magnitud horizontal después de la transformación al mundo', () =>
   assert.equal(result.z, 0);
 });
 
+test('compensa gravedad estática cuando solo existe accelerationIncludingGravity', () => {
+  for (const gravity of [9.80665, -9.80665]) {
+    const result = worldVerticalAcceleration({ accelerationIncludingGravity: { x: 0, y: gravity, z: 0 }, orientation: { alpha: 0, beta: 0, gamma: 0 }, screenAngle: 0 });
+    assert.equal(result.source, 'accelerationIncludingGravity');
+    assert.equal(result.gravityCompensated, true);
+    assert.ok(Math.abs(result.value) < 1e-12);
+    assert.equal(result.horizontalMagnitude, 0);
+  }
+});
+
 test('identifica el eje vertical mundial en distintas orientaciones', () => {
   const cases = [
     { acceleration: { x: 0, y: 6, z: 0 }, orientation: { alpha: 0, beta: 0, gamma: 0 } },

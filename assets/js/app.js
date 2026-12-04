@@ -84,6 +84,20 @@ function setDeviceStatus(status, detail = '') {
     if (operationMode === MODES.REMOTE_COMMANDS && !remoteSafetyInProgress) void safetyShutdown('Conexión física detectada', { sendStop: true });
   }
 }
+function remoteRequestSummary() {
+  if (!remoteRequest) return null;
+  return {
+    phase: remoteRequest.phase ?? null,
+    vehicleId: remoteRequest.vehicleId ?? null,
+    id_comando: remoteRequest.id_comando ?? null,
+    codigo: remoteRequest.codigo ?? null,
+    origen: remoteRequest.origen ?? null,
+  };
+}
+function wssDiagnostic(state = null) {
+  const diagnostic = state ? { ...state } : observer.diagnostics();
+  return { generation: diagnostic.generation, readyState: diagnostic.readyState, readyStateName: diagnostic.readyStateName, attempt: diagnostic.attempt, reconnectScheduled: diagnostic.reconnectScheduled, lastEvent: diagnostic.lastEvent, state: diagnostic.state, rest: remoteRequestSummary() };
+}
 function correlateWssEvent(event) {
   if (!remoteRequest) return 'Evento WSS sin solicitud REST local correlacionable.';
   const same = Number(event.id_vehiculo) === Number(remoteRequest.vehicleId) && Number(event.id_comando) === Number(remoteRequest.id_comando) && Number(event.codigo) === Number(remoteRequest.codigo) && String(event.origen ?? '') === String(remoteRequest.origen ?? '');
@@ -98,6 +112,7 @@ function handleRemoteLifecycle(event) {
     ui.text('#last-rest-command', `POST /vehiculos/${event.vehicleId}/comando · pendiente`);
     ui.text('#correlation-status', 'Solicitud REST enviada; esperando HTTP/WSS.');
     ui.text('#delivery-status', 'Sin respuesta REST');
+    writeLog('info', 'Solicitud REST iniciada', { rest: remoteRequestSummary(), wss: wssDiagnostic() });
     return;
   }
   if (event.phase === 'response') {
@@ -106,17 +121,20 @@ function handleRemoteLifecycle(event) {
     ui.text('#last-rest-command', `POST /vehiculos/${event.vehicleId}/comando · HTTP 201`);
     ui.text('#delivery-status', registered ? 'REGISTRADO SIN DISPOSITIVO' : 'Registro REST aceptado; entrega física no confirmada');
     ui.text('#correlation-status', lastRemoteWssEvent ? correlateWssEvent(lastRemoteWssEvent) : 'HTTP 201 recibido; esperando evento WSS.');
+    writeLog('info', 'Solicitud REST aceptada; WSS sigue siendo observación', { rest: remoteRequestSummary(), wss: wssDiagnostic() });
     return;
   }
   if (event.phase === 'failure') {
     ui.text('#correlation-status', 'Solicitud REST fallida o de resultado desconocido; no se reintentará.');
     ui.text('#delivery-status', 'No confirmado');
+    writeLog('warn', 'Solicitud REST fallida o de resultado desconocido', { rest: { phase: event.phase, vehicleId: event.vehicleId, id_comando: event.id_comando, codigo: event.codigo, origen: event.origen, status: event.status ?? 0 }, wss: wssDiagnostic() });
   }
 }
 function handleRemoteTransportError(error) {
   if (operationMode !== MODES.REMOTE_COMMANDS || remoteSafetyInProgress) return;
   ui.feedback('#remote-feedback', `Transporte REST deshabilitado: ${error?.message ?? 'resultado desconocido'}. No se reintentará el movimiento.`, 'warning');
   ui.text('#correlation-status', 'Resultado REST desconocido; no se afirma si llegó al backend.');
+  writeLog('warn', 'Error REST sin cambiar estado WSS', { status: error?.status ?? 0, rest: remoteRequestSummary(), wss: wssDiagnostic() });
   void safetyShutdown('Fallo de transporte REST', { sendStop: false });
 }
 function handleWssEvent(event) {
@@ -132,14 +150,19 @@ function handleWssEvent(event) {
   if (event.event === 'device_connected') setDeviceStatus('CONNECTED', 'Evento WSS de dispositivo; no es ACK físico.');
   if (event.event === 'device_ready') setDeviceStatus('READY', 'Evento WSS de dispositivo listo; prueba remota bloqueada.');
   if (event.event === 'device_disconnected') setDeviceStatus('DISCONNECTED', 'El backend notificó desconexión; requiere nueva declaración del usuario.');
-  writeLog('info', `Evento WSS observado: ${event.event}`, event);
+  writeLog('info', `Evento WSS observado: ${event.event}`, { event, wss: wssDiagnostic() });
 }
 function handleWssState(state) {
-  const connected = state.state === 'online';
-  const wssStatus = connected ? 'CONNECTED' : state.state === 'connecting' ? 'VERIFYING' : state.state === 'blocked' ? 'UNVERIFIED' : 'ERROR';
+  const socketOpen = observer.isOpen() || Number(state.readyState) === 1;
+  const connected = socketOpen;
+  const wssStatus = connected ? 'CONNECTED' : ['connecting', 'reconnecting'].includes(state.state) ? 'VERIFYING' : state.state === 'blocked' ? 'UNVERIFIED' : 'ERROR';
   connectivity.set('wss', wssStatus, state.reason ?? (state.code ? `código ${state.code}` : ''));
   if (state.state === 'closed' && state.code === 1006) { ui.feedback('#remote-feedback', 'WSS cerrado con 1006; el cliente no puede atribuir una causa única.', 'warning'); writeLog('warn', 'WSS cerrado con código 1006; causa no concluyente'); }
-  if (operationMode === MODES.REMOTE_COMMANDS && !connected && !remoteSafetyInProgress) void safetyShutdown(`WSS no disponible: ${state.state}`, { sendStop: true, keepWss: true });
+  if (['online', 'error', 'message-error', 'closed', 'reconnecting'].includes(state.state)) {
+    writeLog(state.state === 'online' ? 'info' : 'warn', `Estado WSS: ${state.state}`, { wss: wssDiagnostic(state), reason: state.reason ?? null, code: state.code ?? null });
+  }
+  const connectionLost = !connected && ['error', 'closed', 'reconnecting', 'connecting'].includes(state.state);
+  if (operationMode === MODES.REMOTE_COMMANDS && connectionLost && !remoteSafetyInProgress) void safetyShutdown(`WSS no disponible: ${state.state}`, { sendStop: true, keepWss: true });
 }
 function remoteReadinessReasons() {
   const reasons = [];
@@ -157,6 +180,7 @@ async function safetyShutdown(reason, { sendStop = true, keepWss = false } = {})
   if (remoteSafetyInProgress) return false;
   remoteSafetyInProgress = true;
   try {
+    writeLog('warn', 'Control deshabilitado', { reason, wss: wssDiagnostic(), rest: remoteRequestSummary() });
     const wasRemote = operationMode === MODES.REMOTE_COMMANDS;
     if (wasRemote && sendStop && api.allowCommands && remoteAdapter.enabled) {
       ui.feedback('#remote-feedback', `${reason}; registrando DETENER de seguridad…`, 'warning');
@@ -333,9 +357,9 @@ async function endRemoteSession() {
   updateOperationUI('Sesión remota cerrada.');
 }
 function shakeDiagnosticText(diagnostic) {
-  if (!diagnostic) return `Última sacudida vertical: sin registro · último comando ${lastAcceptedCommand}`;
+  if (!diagnostic) return `Última sacudida: sin registro · último comando ${lastAcceptedCommand}`;
   const recognizedAt = diagnostic.recognizedAt ? new Date(diagnostic.recognizedAt).toLocaleTimeString() : 'en curso';
-  return `Última vertical: +${fmt(diagnostic.verticalPositiveMax)} / ${fmt(diagnostic.verticalNegativeMin)} m/s² · ${fmt(diagnostic.durationMs, 0)} ms · umbral ${fmt(diagnostic.thresholdMps2)} · ${diagnostic.direction ?? '—'} · ${diagnostic.result} · ${diagnostic.reason} · comando ${lastAcceptedCommand} · ${recognizedAt}`;
+  return `Última sacudida: pico ${fmt(diagnostic.peakMagnitude)} m/s² · ${fmt(diagnostic.durationMs, 0)} ms · umbral ${fmt(diagnostic.thresholdMps2)} · ${diagnostic.result} · ${diagnostic.reason} · comando ${lastAcceptedCommand} · ${recognizedAt}`;
 }
 function updateModeUI(modeState) {
   const state = modeState?.state ?? ORIENTATION_MODES.INVALID;
@@ -346,7 +370,7 @@ function updateModeUI(modeState) {
   const guide = state === ORIENTATION_MODES.HORIZONTAL
     ? 'Horizontal: gamma > −25° AVANZAR · gamma < −40° RETROCEDER · beta − GIRAR_IZQUIERDA / beta + GIRAR_DERECHA.'
     : state === ORIENTATION_MODES.VERTICAL
-      ? 'Vertical: beta − MIRAR_ABAJO · beta + MIRAR_ARRIBA · gamma gira · alpha controla la pala.'
+      ? 'Vertical: beta + MIRAR_ARRIBA · beta − MIRAR_ABAJO · gamma − PALA_IZQUIERDA · gamma + PALA_DERECHA · alpha controla la pala.'
       : 'Coloca el teléfono en la posición estable indicada y espera la confirmación de transición.';
   ui.text('#orientation-guide', guide);
 }
@@ -454,7 +478,7 @@ function simulatorSample() {
 function setSimulatorActive(value) { simulatorActive = Boolean(value); clearCalibration(simulatorActive ? 'Simulador local activado; calibración reiniciada' : 'Simulador local desactivado; calibración reiniciada'); if (simulatorActive) { sensor.stop('Simulador seleccionado'); ui.text('#simulator-state', 'ACTIVO'); ui.text('#btn-sim-toggle', 'Desactivar simulador'); } else { ui.text('#simulator-state', 'INACTIVO'); ui.text('#btn-sim-toggle', 'Activar simulador'); } controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: Boolean(calibration), neutral: false }); }
 function calibrate() { if (controller.armed) controller.critical('Nueva calibración'); ui.feedback('#calibration-feedback', 'Tomando muestras de neutral…', 'pending'); const result = neutralStats(sampleHistory, { minSamples: 12 }); if (!result.valid) { ui.text('#calibration-state', 'Inválida'); ui.feedback('#calibration-feedback', `No aceptada: ${result.reason}`, 'warning'); writeLog('warn', `Calibración rechazada: ${result.reason}`, result); return false; } calibration = { neutral: result.neutral }; orientationEngine.reset(); shakeEngine.reset(); modeEngine.setVerticalReference(result.neutral); controller.setOrientationReady(true, 'Modo vertical calibrado'); ui.text('#calibration-state', `Válida · ${result.count} muestras`); ui.text('#neutral-state', 'Confirmado'); ui.feedback('#calibration-feedback', `Neutral completada con ${result.count} muestras.`, 'success'); controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: true, neutral: true }); writeLog('info', 'Neutral calibrada', result.spread); return true; }
 function setupLocalEnableButton() { const button = document.querySelector('#btn-local-toggle'); button.addEventListener('click', async () => { if (controller.armed) { ui.feedback('#button-feedback', `Deshabilitando control ${operationMode === MODES.REMOTE_COMMANDS ? 'remoto' : 'local'}…`, 'warning'); await controller.setEnabled(false); return; } ui.feedback('#button-feedback', 'Comprobando sensores, calibración, neutral, API, WSS y dispositivo…', 'pending'); if (operationMode === MODES.REMOTE_COMMANDS) { const reasons = remoteReadinessReasons(); if (reasons.length) { ui.feedback('#button-feedback', `Control remoto bloqueado: ${reasons.join(', ')}.`, 'warning'); return; } } const enabled = controller.setEnabled(true); ui.feedback('#button-feedback', enabled ? operationMode === MODES.REMOTE_COMMANDS ? 'Control remoto habilitado; los gestos confirmados se registrarán en RDS.' : 'Control local habilitado; mueve el teléfono sin mantener presionado el botón.' : 'Control bloqueado; confirma sensores, calibración y neutral.', enabled ? 'success' : 'warning'); }); }
-function setupSimulator() { for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.addEventListener('input', () => { const value = Number(input.value); if (id === 'accel') syntheticValues.acceleration.y = value; else syntheticValues[id] = value; ui.text(`#sim-${id}-output`, `${value}${id === 'accel' ? ' m/s²' : '°'}`); if (simulatorActive) simulatorSample(); }); } document.querySelector('#btn-sim-toggle').addEventListener('click', () => setSimulatorActive(!simulatorActive)); document.querySelector('#btn-sim-neutral').addEventListener('click', () => { syntheticValues = { alpha: 0, beta: 0, gamma: 0, acceleration: { x: 0, y: 0, z: 0 } }; for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.value = 0; ui.text(`#sim-${id}-output`, `0${id === 'accel' ? ' m/s²' : '°'}`); } simulatorSample(); }); const shake = (value) => { if (!simulatorActive) return; syntheticValues.acceleration.y = value; simulatorSample(); setTimeout(() => { syntheticValues.acceleration.y = 0; simulatorSample(); }, 150); }; document.querySelector('#btn-shake-up').addEventListener('click', () => shake(8)); document.querySelector('#btn-shake-down').addEventListener('click', () => shake(-8)); }
+function setupSimulator() { for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.addEventListener('input', () => { const value = Number(input.value); if (id === 'accel') syntheticValues.acceleration.y = value; else syntheticValues[id] = value; ui.text(`#sim-${id}-output`, `${value}${id === 'accel' ? ' m/s²' : '°'}`); if (simulatorActive) simulatorSample(); }); } document.querySelector('#btn-sim-toggle').addEventListener('click', () => setSimulatorActive(!simulatorActive)); document.querySelector('#btn-sim-neutral').addEventListener('click', () => { syntheticValues = { alpha: 0, beta: 0, gamma: 0, acceleration: { x: 0, y: 0, z: 0 } }; for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.value = 0; ui.text(`#sim-${id}-output`, `0${id === 'accel' ? ' m/s²' : '°'}`); } simulatorSample(); }); const shake = () => { if (!simulatorActive) return; syntheticValues.acceleration.y = 8; simulatorSample(); setTimeout(() => { syntheticValues.acceleration.y = 0; simulatorSample(); }, 150); }; document.querySelector('#btn-shake').addEventListener('click', shake); }
 function stopForLifecycle(reason) { sensor.stop(reason); controller.critical(reason); }
 function setupEvents() {
   const sensorButton = document.querySelector('#btn-sensors');

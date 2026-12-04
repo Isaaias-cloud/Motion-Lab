@@ -53,3 +53,64 @@ test('WSS abierto queda listo sin hardware ni mensajes recientes', () => {
   assert.equal(events.length, 1);
   assert.equal(ws.isOpen(), true);
 });
+
+test('un error WSS con socket OPEN queda diagnosticado sin marcar pérdida real', () => {
+  FakeWebSocket.instances = [];
+  const states = []; const logs = [];
+  const ws = new WsClient({ vehicleId: 1, enabled: true, tokenProvider: () => 'test-jwt', WebSocketImpl: FakeWebSocket, onState: (state) => states.push(state), log: { add: (...entry) => logs.push(entry) } });
+  ws.connect();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.emit('open');
+  socket.emit('error');
+  assert.equal(ws.isOpen(), true);
+  assert.equal(states.at(-1).state, 'error');
+  assert.equal(states.at(-1).readyStateName, 'OPEN');
+  assert.equal(ws.diagnostics().lastEvent.type, 'error');
+  assert.equal(logs.at(-1)[1], 'Error de transporte WSS');
+});
+
+test('callbacks de una generación anterior se ignoran después de cambiar vehículo', () => {
+  FakeWebSocket.instances = [];
+  const events = []; const states = [];
+  const ws = new WsClient({ vehicleId: 1, enabled: true, tokenProvider: () => 'test-jwt', WebSocketImpl: FakeWebSocket, onEvent: (event) => events.push(event), onState: (state) => states.push(state) });
+  ws.connect();
+  const first = FakeWebSocket.instances[0];
+  ws.setVehicle(2);
+  const second = FakeWebSocket.instances[1];
+  first.emit('open');
+  first.emit('message', { data: JSON.stringify({ event: 'estado_actual', id_vehiculo: 1 }) });
+  first.emit('close', { code: 1006, reason: 'stale' });
+  assert.equal(events.length, 0);
+  second.emit('open');
+  second.emit('message', { data: JSON.stringify({ event: 'estado_actual', id_vehiculo: 2 }) });
+  assert.equal(events.length, 1);
+  assert.equal(states.filter((state) => state.state === 'online').length, 1);
+});
+
+test('reconexión pendiente no crea sockets duplicados al conectarse manualmente', () => {
+  FakeWebSocket.instances = [];
+  const scheduled = [];
+  const ws = new WsClient({ vehicleId: 1, enabled: true, tokenProvider: () => 'test-jwt', WebSocketImpl: FakeWebSocket, schedule: (callback) => { scheduled.push(callback); return scheduled.length; }, cancelSchedule: () => {} });
+  ws.connect();
+  const first = FakeWebSocket.instances[0];
+  first.emit('close', { code: 1006 });
+  assert.equal(scheduled.length, 1);
+  assert.equal(ws.connect(), true);
+  assert.equal(FakeWebSocket.instances.length, 2);
+  scheduled[0]();
+  assert.equal(FakeWebSocket.instances.length, 2);
+});
+
+test('una excepción del callback de mensaje se diagnostica sin recrear el socket abierto', () => {
+  FakeWebSocket.instances = [];
+  const states = []; const logs = [];
+  const ws = new WsClient({ vehicleId: 1, enabled: true, tokenProvider: () => 'test-jwt', WebSocketImpl: FakeWebSocket, onEvent: () => { throw new Error('fallo simulado de UI'); }, onState: (state) => states.push(state), log: { add: (...entry) => logs.push(entry) } });
+  ws.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.emit('open');
+  socket.emit('message', { data: JSON.stringify({ event: 'estado_actual', id_vehiculo: 1 }) });
+  assert.equal(ws.isOpen(), true);
+  assert.equal(FakeWebSocket.instances.length, 1);
+  assert.equal(states.at(-1).state, 'message-error');
+  assert.equal(logs.at(-1)[1], 'Excepción al procesar evento WSS');
+});

@@ -77,7 +77,7 @@ test('despacha todos los gestos locales confirmados sin cambiar sus códigos', a
   controller.setContext({ sensorActive: true, calibrated: true, neutral: true });
   assert.equal(controller.setLocalEnabled(true), true);
   for (const code of [1, 2, 3, 4, 9, 10, 12, 13]) {
-    controller.onInterpretation({ code, name: catalogName(code), stable: true, source: code >= 12 ? 'shake' : 'orientation' });
+    controller.onInterpretation({ code, name: catalogName(code), stable: true, source: 'orientation' });
     await tick();
   }
   assert.deepEqual(events.filter((event) => event.codigo !== 0).map((event) => event.codigo), [1, 2, 3, 4, 9, 10, 12, 13]);

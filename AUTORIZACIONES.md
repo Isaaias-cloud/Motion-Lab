@@ -80,3 +80,9 @@ Se autoriza únicamente dentro de este workspace corregir la deduplicación fron
 Esta fase no autoriza login real por Codex, `POST /vehiculos/{id_vehiculo}/comando`, ejecución contra producción, uso de `device_token`, conexión de hardware, cambios en backend/AWS/RDS/Caddy/CORS/firmware, publicación ni `git push`. WSS permanece observador; sus eventos no generan REST. `CONFIG.remoteCommandsEnabled: false` sigue siendo el valor predeterminado y las pruebas no contienen credenciales.
 
 La confirmación en teléfono, página publicada o Postman queda pendiente del usuario y no se sustituye por el arnés local.
+
+## ES-05.3.4 — Estabilización local WSS y mapeo final de gestos
+
+Se autoriza únicamente dentro de este workspace estabilizar el cliente WSS observador, agregar diagnósticos sanitizados de generación/estado/readyState/cierre/reconexión, corregir el mapeo vertical de pala y simplificar la detección local de sacudida a código 5. También se autoriza actualizar pruebas, interfaz y documentación con transportes simulados.
+
+Esta fase no autoriza backend, AWS, RDS, Caddy, CORS, firmware, hardware, `device_token`, comandos contra producción, publicación ni `git push`. El transporte remoto sigue bloqueado por `CONFIG.remoteCommandsEnabled: false`, la habilitación remota continúa siendo explícita y los eventos WSS no generan REST. La confirmación real desde teléfono y cliente WSS externo queda pendiente del usuario.
