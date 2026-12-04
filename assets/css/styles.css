@@ -15,8 +15,8 @@ button, input, select { font: inherit; }
 .status-strip { display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; border-radius: .8rem; padding: .65rem .85rem; }
 .status-item { align-items: center; color: var(--muted); display: flex; gap: .45rem; font-size: .78rem; }
 .status-item strong { color: var(--ink); font-weight: 700; }
-.status-dot { border-radius: 50%; display: inline-block; height: .55rem; width: .55rem; flex: 0 0 .55rem; }
-.dot-muted { background: #708396; }.dot-warning { background: var(--yellow); }.dot-success { background: var(--green); }
+.status-dot { border-radius: 50%; display: inline-block; height: .55rem; width: .55rem; flex: 0 0 .55rem; }.dot-muted { background: #708396; }.dot-warning { background: var(--yellow); }.dot-success { background: var(--green); }.dot-danger { background: var(--red); }
+.auth-gate { min-height: 62vh; display: grid; place-items: center; }.auth-card { max-width: 760px; width: 100%; }
 .main-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1.45fr) minmax(340px, .85fr); }
 .lower-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); }
 .card-panel { border-radius: 1rem; padding: clamp(1rem, 2vw, 1.35rem); }

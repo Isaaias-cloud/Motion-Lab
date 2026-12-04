@@ -2,11 +2,11 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-05.2
+## Estado de ES-05.3
 
 La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
-La integración HTTPS/WSS y REST está preparada en dos modalidades explícitas. Simulación local es el modo predeterminado y no escribe en RDS. Prueba remota sin carrito requiere autenticación, catálogo real, API/WSS disponibles, sensores reales calibrados, dispositivo declarado apagado y habilitación manual. Registra comandos y DETENER mediante REST, pero no confirma movimiento físico. No se implementan renovaciones, `demo-remota`, `device_token` ni control de hardware.
+La autenticación es obligatoria para entrar al panel principal. Después de un login válido, la aplicación comprueba automáticamente API, RDS, identidad, vehículos autorizados, catálogo y WSS. Los tokens permanecen en memoria y su renovación usa la expiración real entregada por el servidor. Simulación local continúa siendo el modo predeterminado y no escribe en RDS. Prueba remota sin carrito sigue requiriendo selección explícita y habilitación manual; no confirma movimiento físico.
 
 ## Ejecución local
 
@@ -28,13 +28,16 @@ Abre `http://127.0.0.1:5500/`. Para sensores reales se requiere `localhost` o HT
 4. Mueve los controles del simulador o el teléfono.
 5. Pulsa **DETENER** para cancelar, o **Deshabilitar control** para salir del control local.
 
-## Diagnóstico remoto opcional
+## Inicio de sesión y conectividad automática
 
-1. Pulsa **Verificar API/RDS** para solicitar únicamente `GET /health` y `GET /health/db`.
-2. Escribe tus credenciales en el formulario y pulsa **Iniciar sesión**. No se incluyen credenciales en pruebas, archivos, bitácora ni almacenamiento persistente.
-3. La sesión consulta `/auth/me`, `/me/vehiculos`, catálogo, estado e historial; los tokens permanecen solo en memoria.
-4. El WSS observador usa `wss://api-iot-26.duckdns.org/ws/vehiculo/{id}?token=JWT`, filtra el vehículo y reconecta cierres recuperables. Un cierre `1006` se informa sin atribuir una causa única.
-5. **Cerrar sesión** desconecta WSS, descarta tokens y vuelve al catálogo simulado.
+1. Al abrir la página, introduce tus credenciales y pulsa **Iniciar sesión**. No se incluyen credenciales en pruebas, archivos, bitácora ni almacenamiento persistente.
+2. Tras autenticar, la aplicación ejecuta `GET /health`, `GET /health/db`, `GET /auth/me`, `GET /me/vehiculos` y carga automáticamente catálogo, estado e historial del vehículo seleccionado.
+3. Si hay un solo vehículo se selecciona automáticamente; si hay varios, se selecciona el primero y puedes cambiarlo. El WSS se conecta automáticamente al vehículo vigente.
+4. Los indicadores API, RDS y WSS muestran `Verificando` durante la comprobación, verde solo ante respuesta/conexión válida y rojo ante error, desconexión o falta de verificación. API y RDS se revisan cada 15 segundos sin acumular solicitudes.
+5. El WSS usa `wss://api-iot-26.duckdns.org/ws/vehiculo/{id}?token=JWT`, solo con el access token vigente, y reconecta con espera progresiva sin reenviar movimientos. Un cierre `1006` se informa sin atribuir una causa única.
+6. **Cerrar sesión** detiene el polling, desconecta WSS, descarta tokens y regresa a la pantalla de inicio de sesión.
+
+La URL WSS autenticada se puede copiar desde **Copiar URL WSS autenticada**. Contiene una credencial temporal cuya vigencia depende de `expires_in`/la expiración entregada por el servidor; no se muestra ni almacena permanentemente.
 
 ## Prueba remota sin carrito
 
@@ -92,6 +95,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-04.6: modos de orientación](docs/es04.6-modos-orientacion.md)
 - [ES-05.1: diagnóstico AWS, autenticación y WSS](docs/es05.1-aws-wss.md)
 - [ES-05.2: integración final REST/WSS sin dispositivo](docs/es05.2-integracion-final.md)
+- [ES-05.3: inicio de sesión y conectividad automática](docs/es05.3-login-conectividad.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

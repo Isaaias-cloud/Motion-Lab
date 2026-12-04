@@ -58,3 +58,11 @@ Se autoriza preparar dentro de este workspace un modo explícito de prueba remot
 Codex no ejecutará comandos contra producción durante la implementación. No se enciende ni conecta hardware. No se modifica backend, firmware, AWS, RDS, Caddy, CORS, esquema de base de datos ni otros proyectos. No se implementa ni ejecuta `demo-remota/comando`, no se usa `device_token`, no se envían renovaciones de movimiento ni se hace `git push`.
 
 El transporte remoto de comandos debe permanecer desactivado por defecto mediante `CONFIG.remoteCommandsEnabled: false`; la activación runtime debe exigir una acción explícita en la interfaz y no puede cambiar automáticamente desde simulación local. Las pruebas automatizadas usan únicamente transporte simulado y nunca escriben en producción.
+
+## ES-05.3 — Inicio de sesión y conectividad automática
+
+Se autoriza dentro de este workspace simplificar la entrada mediante autenticación obligatoria y comprobar automáticamente API, RDS, identidad, vehículos autorizados, catálogo real y WSS autenticado después del login. La interfaz puede copiar la URL WSS temporal del vehículo seleccionado usando únicamente el JWT de usuario vigente.
+
+La simulación local continúa siendo la modalidad predeterminada después de iniciar sesión. La conexión automática de servicios no habilita movimientos ni cambia `CONFIG.remoteCommandsEnabled: false`; la modalidad `Prueba remota sin carrito` y la habilitación manual del control permanecen explícitas.
+
+No se autoriza modificar backend, AWS, RDS, Caddy, CORS, firmware u otros proyectos; usar `device_token`; ejecutar comandos contra producción durante el desarrollo; ni hacer `git push`. Las pruebas automatizadas usan mocks y no conservan credenciales.

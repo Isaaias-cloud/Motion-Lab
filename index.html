@@ -23,11 +23,24 @@
     </div>
   </header>
 
-  <main class="container-fluid shell-width py-3">
+  <section class="auth-gate container-fluid shell-width py-5" id="auth-gate" aria-labelledby="auth-gate-title">
+    <article class="card-panel auth-card">
+      <p class="eyebrow">ACCESO REQUERIDO</p>
+      <h2 id="auth-gate-title">Inicia sesión para continuar</h2>
+      <p class="small-muted">La sesión es necesaria para comprobar API, RDS, identidad, vehículos y WSS. Los tokens permanecen únicamente en memoria.</p>
+      <form id="login-form" novalidate>
+        <div class="row g-2"><div class="col-md-5"><label for="login-email">Correo</label><input class="form-control" id="login-email" type="email" autocomplete="username" required></div><div class="col-md-5"><label for="login-password">Contraseña</label><input class="form-control" id="login-password" type="password" autocomplete="current-password" required></div><div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100" id="login-action" type="submit">Iniciar sesión</button></div></div>
+      </form>
+      <p class="small-muted mt-2 mb-0" id="login-message">No hay una sesión activa.</p>
+      <p class="action-feedback feedback-muted" id="login-feedback" aria-live="polite">Introduce tus credenciales para comenzar.</p>
+    </article>
+  </section>
+
+  <main class="container-fluid shell-width py-3" id="app-shell" hidden>
     <section class="status-strip" aria-label="Estado de servicios">
-      <div class="status-item"><span class="status-dot dot-muted"></span><span>API</span><strong id="api-status">Sin verificar</strong></div>
-      <div class="status-item"><span class="status-dot dot-muted"></span><span>RDS</span><strong id="rds-status">Sin verificar</strong></div>
-      <div class="status-item"><span class="status-dot dot-muted"></span><span>WSS</span><strong id="wss-status">Sin verificar</strong></div>
+      <div class="status-item"><span class="status-dot dot-danger" id="api-indicator"></span><span>API</span><strong id="api-status">No verificada</strong></div>
+      <div class="status-item"><span class="status-dot dot-danger" id="rds-indicator"></span><span>RDS</span><strong id="rds-status">No verificada</strong></div>
+      <div class="status-item"><span class="status-dot dot-danger" id="wss-indicator"></span><span>WSS</span><strong id="wss-status">No verificada</strong></div>
       <div class="status-item"><span class="status-dot dot-muted"></span><span>Vehículo</span><strong id="vehicle-label">Excavadora IoT · 1 · local</strong></div>
     </section>
 
@@ -63,7 +76,7 @@
         <div class="command-display mode-display"><span>Modo de orientación</span><strong id="orientation-mode">VERTICAL</strong><small id="orientation-mode-detail">Calibración vertical pendiente</small><small id="mode-calibration">Vertical: pendiente · Horizontal: pendiente</small><small id="orientation-guide">Calibra la posición vertical neutral para comenzar.</small></div>
         <div class="gesture-display"><span>Gesto candidato</span><strong id="gesture-candidate">DETENER</strong><small id="gesture-stability">Estabilidad: 0 ms</small><div class="confirmed-gesture"><span>Gesto confirmado</span><strong id="gesture-name">DETENER</strong></div><small id="gesture-reason">Neutral o sin datos válidos</small><small id="relative-angles">Ángulos relativos: calibra neutral</small><small id="shake-readout">Sacudida · horizontal — m/s² · vertical — m/s²</small><small id="shake-diagnostic">Última sacudida vertical: sin registro</small></div>
         <div class="command-display"><span>Comando seleccionado</span><strong id="command-name">DETENER</strong><code id="command-code">código 0</code><small id="command-acceptance">Sin aceptación local</small></div>
-        <div class="safety-note"><span class="status-dot dot-warning"></span><span id="safety-message">El transporte remoto de comandos está deshabilitado por defecto durante ES-05.2.</span></div>
+        <div class="safety-note"><span class="status-dot dot-warning"></span><span id="safety-message">El transporte remoto de comandos está deshabilitado por defecto durante ES-05.3.</span></div>
         <div class="control-actions-bar">
           <button class="btn btn-danger btn-stop" id="btn-stop">■ DETENER</button>
           <button class="btn btn-secondary btn-hold" id="btn-local-toggle">Habilitar control</button>
@@ -93,13 +106,10 @@
 
     <section class="lower-grid mt-3">
       <article class="card-panel session-panel">
-        <div class="panel-heading"><div><p class="eyebrow">DIAGNÓSTICO REMOTO</p><h2>Sesión de usuario</h2></div><span class="badge text-bg-secondary" id="auth-status">No autenticada</span></div>
-        <form id="login-form" novalidate>
-          <div class="row g-2"><div class="col-md-5"><label for="login-email">Correo</label><input class="form-control" id="login-email" type="email" autocomplete="username"></div><div class="col-md-5"><label for="login-password">Contraseña</label><input class="form-control" id="login-password" type="password" autocomplete="current-password"></div><div class="col-md-2 d-flex align-items-end"><button class="btn btn-outline-light w-100" id="login-action" type="submit">Iniciar sesión</button></div></div>
-        </form>
-        <p class="small-muted mt-2 mb-0" id="login-message">La sesión es opcional: los tokens viven solo en memoria y no habilitan comandos físicos.</p>
+        <div class="panel-heading"><div><p class="eyebrow">SESIÓN AUTENTICADA</p><h2>Sesión de usuario</h2></div><div class="d-flex align-items-start gap-2"><span class="badge text-bg-success" id="auth-status">Autenticada</span><button class="btn btn-sm btn-outline-light" id="btn-session-logout" type="button">Cerrar sesión</button></div></div>
+        <p class="small-muted mt-2 mb-0" id="session-message">Sesión activa; tokens únicamente en memoria.</p>
         <p class="small-muted mb-0" id="identity-status">Sin identidad remota</p>
-        <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-outline-info" id="btn-public-diagnostic" type="button">Verificar API/RDS</button><span class="small-muted align-self-center" id="remote-feedback">Diagnóstico remoto sin habilitación.</span></div>
+        <div class="d-flex gap-2 mt-2"><span class="small-muted align-self-center" id="remote-feedback">Comprobación automática de servicios activa.</span></div>
         <div class="vehicle-selector mt-3"><label for="operation-mode">Modalidad de operación</label><select class="form-select" id="operation-mode"><option value="LOCAL_SIMULATION">Simulación local</option><option value="REMOTE_COMMANDS">Prueba remota sin carrito</option></select><small id="operation-mode-detail">Los comandos usan SimulationAdapter y no escriben en RDS.</small><small id="operation-mode-reason">Modo local predeterminado.</small></div>
         <label class="form-check mt-2"><input class="form-check-input" id="remote-device-confirm" type="checkbox"><span class="form-check-label">Confirmo que el dispositivo físico está apagado y desconectado</span></label>
         <p class="small-muted mb-0" id="remote-mode-status">Prueba remota deshabilitada</p>
@@ -115,7 +125,7 @@
     </section>
   </main>
 
-  <footer class="footer container-fluid shell-width"><span>Desarrollado por Isaaias Arrieta Prado · 2026</span><span>Sin carrito · prueba REST/WSS explícita · ES-05.2</span></footer>
+  <footer class="footer container-fluid shell-width"><span>Desarrollado por Isaaias Arrieta Prado · 2026</span><span>Sin carrito · autenticación y conectividad automática · ES-05.3</span></footer>
   <script type="module" src="./assets/js/app.js"></script>
 </body>
 </html>

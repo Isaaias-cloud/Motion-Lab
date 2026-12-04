@@ -12,8 +12,9 @@ import { MotionUI } from './ui.js';
 import { renderPhone } from './phone-renderer.js';
 import { ApiClient, RemoteCommandAdapter } from './api-client.js';
 import { AuthSession } from './auth-session.js';
-import { Connectivity } from './connectivity.js';
+import { Connectivity, serviceIndicatorTone } from './connectivity.js';
 import { WsClient } from './ws-client.js';
+import { selectInitialVehicle } from './authorization.js';
 
 const ui = new MotionUI(document);
 const log = new EventLog();
@@ -27,8 +28,8 @@ const shakeEngine = new ShakeEngine();
 const api = new ApiClient({ allowRemote: false, getAccessToken: () => session.getAccessToken(), log, onTrace: (trace) => { ui.text('#last-rest', `${trace.method} ${trace.path}`); if (trace.status) ui.text('#last-http', `${trace.status}`); } });
 const remoteAdapter = new RemoteCommandAdapter({ api, enabled: false, onLifecycle: (event) => handleRemoteLifecycle(event), onError: (error) => handleRemoteTransportError(error) });
 controller.setRemoteAdapter(remoteAdapter);
-const session = new AuthSession({ api, onChange: (reason) => updateAuthUI(reason), onExpired: (error) => { ui.feedback('#remote-feedback', 'La sesión expiró; se borró de memoria.', 'warning'); writeLog('warn', 'Sesión remota expirada', { status: error?.status ?? 0 }); observer.setEnabled(false); } });
-const connectivity = new Connectivity({ api, log, onChange: (state) => { ui.badge('#api-status', state.api === 'AVAILABLE' ? 'Disponible' : state.api === 'ERROR' ? 'Error' : 'Sin verificar', state.api === 'AVAILABLE' ? 'success' : state.api === 'ERROR' ? 'danger' : 'secondary'); ui.badge('#rds-status', state.rds === 'CONNECTED' ? 'Conectado' : state.rds === 'ERROR' ? 'Error' : 'Sin verificar', state.rds === 'CONNECTED' ? 'success' : state.rds === 'ERROR' ? 'danger' : 'secondary'); } });
+const session = new AuthSession({ api, onChange: (reason) => updateAuthUI(reason), onExpired: (error) => { connectivity.stopPolling(); ui.feedback('#login-feedback', 'La sesión expiró; vuelve a iniciar sesión.', 'warning'); ui.feedback('#remote-feedback', 'La sesión expiró; se borró de memoria.', 'warning'); writeLog('warn', 'Sesión remota expirada', { status: error?.status ?? 0 }); observer.setEnabled(false); } });
+const connectivity = new Connectivity({ api, log, intervalMs: 15000, onChange: (state) => updateServiceIndicators(state) });
 const observer = new WsClient({ vehicleId: CONFIG.vehicleId, tokenProvider: () => session.getAccessToken(), enabled: false, log, onEvent: (event) => handleWssEvent(event), onState: (state) => handleWssState(state), onExpired: async () => { if (!session.isAuthenticated()) return; try { await session.refresh(); observer.connect(); } catch (error) { session.clear(); observer.setEnabled(false); ui.feedback('#remote-feedback', 'La sesión WSS expiró y no pudo renovarse; vuelve a iniciar sesión.', 'warning'); writeLog('warn', 'Renovación de sesión WSS fallida', { detail: error?.message }); } } });
 let calibration = null;
 let sampleHistory = [];
@@ -45,6 +46,8 @@ let remoteRequest = null;
 let lastRemoteWssEvent = null;
 let wssLastSeenAt = 0;
 let remoteSafetyInProgress = false;
+let vehicleLoadGeneration = 0;
+let vehicleLoadAbort = null;
 
 function fmt(value, digits = 1) { return Number.isFinite(value) ? Number(value).toFixed(digits) : '—'; }
 function timeLabel() { return new Date().toLocaleTimeString(); }
@@ -54,6 +57,19 @@ function updateOperationUI(reason = '') {
   ui.text('#operation-mode-detail', operationMode === MODES.REMOTE_COMMANDS ? 'REST registra en RDS; WSS observa; no confirma movimiento físico.' : 'Los comandos usan SimulationAdapter y no escriben en RDS.');
   ui.text('#operation-mode-reason', reason || (operationMode === MODES.REMOTE_COMMANDS ? 'Prueba remota habilitada explícitamente.' : 'Modo local predeterminado.'));
   ui.text('#safety-message', operationMode === MODES.REMOTE_COMMANDS ? 'Prueba remota activa: dispositivo declarado apagado; sin confirmación física.' : 'El transporte remoto de comandos está deshabilitado.');
+}
+function updateServiceIndicator(name, state, labels) {
+  const dot = document.querySelector(`#${name}-indicator`);
+  const text = document.querySelector(`#${name}-status`);
+  const status = state[name];
+  const tone = { success: 'dot-success', verifying: 'dot-warning', error: 'dot-danger' }[serviceIndicatorTone(status, labels.available)];
+  if (dot) dot.className = `status-dot ${tone}`;
+  if (text) text.textContent = status === 'VERIFYING' ? 'Verificando' : status === labels.available ? labels.ready : status === 'ERROR' ? 'Error' : 'Desconectada';
+}
+function updateServiceIndicators(state) {
+  updateServiceIndicator('api', state, { available: 'AVAILABLE', ready: 'Disponible' });
+  updateServiceIndicator('rds', state, { available: 'CONNECTED', ready: 'Conectado' });
+  updateServiceIndicator('wss', state, { available: 'CONNECTED', ready: 'Conectado' });
 }
 function setDeviceStatus(status, detail = '') {
   deviceStatus = status;
@@ -122,9 +138,8 @@ function handleWssEvent(event) {
 function handleWssState(state) {
   const connected = state.state === 'online';
   if (connected) wssLastSeenAt = Date.now(); else wssLastSeenAt = 0;
-  connectivity.set('wss', connected ? 'CONNECTED' : state.state === 'blocked' ? 'UNVERIFIED' : 'ERROR', state.reason ?? (state.code ? `código ${state.code}` : ''));
-  const label = connected ? 'Observando' : state.state === 'blocked' ? 'Bloqueado' : state.state === 'closed' && state.code ? `Cerrado ${state.code}` : state.state === 'error' ? 'Error' : 'Sin verificar';
-  ui.badge('#wss-status', label, connected ? 'success' : state.state === 'error' ? 'danger' : 'secondary');
+  const wssStatus = connected ? 'CONNECTED' : state.state === 'connecting' ? 'VERIFYING' : state.state === 'blocked' ? 'UNVERIFIED' : 'ERROR';
+  connectivity.set('wss', wssStatus, state.reason ?? (state.code ? `código ${state.code}` : ''));
   if (state.state === 'closed' && state.code === 1006) { ui.feedback('#remote-feedback', 'WSS cerrado con 1006; el cliente no puede atribuir una causa única.', 'warning'); writeLog('warn', 'WSS cerrado con código 1006; causa no concluyente'); }
   if (operationMode === MODES.REMOTE_COMMANDS && !connected && !remoteSafetyInProgress) void safetyShutdown(`WSS no disponible: ${state.state}`, { sendStop: true });
 }
@@ -185,7 +200,7 @@ async function copyWssUrl() {
   const token = session.getAccessToken();
   if (!token) { ui.feedback('#remote-feedback', 'Inicia sesión antes de copiar la URL WSS.', 'warning'); return; }
   const url = wsPath(observer.vehicleId, token);
-  try { await navigator.clipboard.writeText(url); ui.text('#wss-url-status', 'URL WSS copiada; contiene una credencial temporal de 15 minutos. No la compartas.'); } catch { ui.text('#wss-url-status', 'No se pudo copiar la URL WSS; no se muestra para evitar exponer el JWT.'); }
+  try { await navigator.clipboard.writeText(url); ui.text('#wss-url-status', 'URL WSS copiada; contiene una credencial temporal según la expiración del servidor. No la compartas.'); } catch { ui.text('#wss-url-status', 'No se pudo copiar la URL WSS; no se muestra para evitar exponer el JWT.'); }
 }
 async function safeCloseRemoteTest() {
   if (operationMode !== MODES.REMOTE_COMMANDS) { ui.text('#final-state-status', 'La prueba remota no está activa.'); return; }
@@ -203,12 +218,21 @@ async function safeCloseRemoteTest() {
   }
 }
 function updateAuthUI(reason = '') {
-  const authenticated = session.isAuthenticated();
+  const authenticated = session.isAuthenticated() && Boolean(session.profile);
   const profile = session.profile;
+  const gate = document.querySelector('#auth-gate');
+  const appShell = document.querySelector('#app-shell');
+  if (gate) gate.hidden = authenticated;
+  if (appShell) appShell.hidden = !authenticated;
   ui.badge('#auth-status', authenticated ? 'Autenticada' : 'No autenticada', authenticated ? 'success' : 'secondary');
   ui.text('#identity-status', authenticated ? `${profile?.nombre ?? 'Usuario'} · ${profile?.email ?? 'identidad confirmada'}` : 'Sin identidad remota');
-  ui.text('#login-action', authenticated ? 'Cerrar sesión' : 'Iniciar sesión');
-  if (!authenticated && reason === 'cleared') ui.text('#vehicle-label', `Excavadora IoT · ${CONFIG.vehicleId} · local`);
+  ui.text('#session-message', authenticated ? 'Sesión activa; tokens únicamente en memoria.' : 'Sesión cerrada; inicia sesión para continuar.');
+  if (!authenticated) {
+    connectivity.stopPolling();
+    observer.setEnabled(false);
+    ui.text('#login-message', reason === 'cleared' ? 'Sesión cerrada; credenciales y tokens se descartaron de memoria.' : 'No hay una sesión activa.');
+    ui.text('#vehicle-label', `Excavadora IoT · ${CONFIG.vehicleId} · local`);
+  }
   if (!authenticated && operationMode === MODES.REMOTE_COMMANDS && !remoteSafetyInProgress) void safetyShutdown('Sesión no autenticada', { sendStop: true });
 }
 function resetLocalVehicleSelector() {
@@ -218,8 +242,13 @@ function resetLocalVehicleSelector() {
 function remoteErrorMessage(error) { return error?.status ? `API HTTP ${error.status}` : error?.message ?? 'Error remoto no identificado'; }
 async function loadRemoteVehicle(vehicle) {
   const vehicleId = Number(vehicle.id_vehiculo);
+  const generation = ++vehicleLoadGeneration;
+  vehicleLoadAbort?.abort();
+  const abort = new AbortController();
+  vehicleLoadAbort = abort;
   try {
-    const [commands, state, history] = await Promise.all([api.commands(vehicleId), api.state(vehicleId), api.history(vehicleId)]);
+    const [commands, state, history] = await Promise.all([api.commands(vehicleId, { signal: abort.signal }), api.state(vehicleId, { signal: abort.signal }), api.history(vehicleId, { signal: abort.signal })]);
+    if (generation !== vehicleLoadGeneration) return false;
     const nextCatalog = createCatalog(commands);
     catalog = nextCatalog;
     controller.setCatalog(nextCatalog, vehicleId);
@@ -232,39 +261,54 @@ async function loadRemoteVehicle(vehicle) {
     writeLog('info', `Recursos remotos cargados para vehículo ${vehicleId}`, { commands: nextCatalog.list().length, history: Array.isArray(history) ? history.length : null });
     return true;
   } catch (error) {
+    if (generation !== vehicleLoadGeneration) return false;
     ui.feedback('#remote-feedback', `No se cargaron los recursos del vehículo: ${remoteErrorMessage(error)}`, 'warning');
     writeLog('warn', 'Carga de recursos remotos fallida', { status: error?.status ?? 0 });
     return false;
+  } finally {
+    if (vehicleLoadAbort === abort) vehicleLoadAbort = null;
   }
 }
 async function beginRemoteSession(email, password) {
   api.setRemoteEnabled(true);
-  ui.feedback('#remote-feedback', 'Consultando API de diagnóstico…', 'pending');
+  ui.feedback('#login-feedback', 'Iniciando sesión y comprobando servicios…', 'pending');
   try {
     const profile = await session.login(email, password);
-    const vehicles = await api.authorizedVehicles();
-    const list = Array.isArray(vehicles) ? vehicles : [];
-    const select = document.querySelector('#vehicle-select');
-    select.replaceChildren(...list.map((vehicle) => { const option = document.createElement('option'); option.value = String(vehicle.id_vehiculo); option.textContent = `${vehicle.vehiculo_nombre} · ${vehicle.id_vehiculo} · ${vehicle.acceso_tipo ?? 'autorizado'}`; return option; }));
-    if (list.length === 0) throw new Error('La identidad no tiene vehículos autorizados');
-    select.value = String(list[0].id_vehiculo);
-    observer.setVehicle(Number(list[0].id_vehiculo));
+    updateAuthUI('login');
     await connectivity.check({ allowRemote: true });
-    const loaded = await loadRemoteVehicle(list[0]);
-    setDeviceStatus('UNKNOWN', 'Aún no existe confirmación WSS de hardware.');
-    deviceDeclaredDisconnected = false;
-    document.querySelector('#remote-device-confirm').checked = false;
-    observer.setEnabled(true);
-    observer.connect();
-    ui.text('#login-message', `Sesión activa: ${profile?.nombre ?? profile?.email ?? 'usuario'} · tokens solo en memoria.`);
-    return loaded;
+    connectivity.startPolling({ intervalMs: 15000, immediate: false });
+    try {
+      const vehicles = await api.authorizedVehicles();
+      const list = Array.isArray(vehicles) ? vehicles : [];
+      const select = document.querySelector('#vehicle-select');
+      select.replaceChildren(...list.map((vehicle) => { const option = document.createElement('option'); option.value = String(vehicle.id_vehiculo); option.textContent = `${vehicle.vehiculo_nombre} · ${vehicle.id_vehiculo} · ${vehicle.acceso_tipo ?? 'autorizado'}`; return option; }));
+      const selectedVehicle = selectInitialVehicle(list);
+      if (!selectedVehicle) throw new Error('La identidad no tiene vehículos autorizados');
+      select.value = String(selectedVehicle.id_vehiculo);
+      observer.setVehicle(Number(selectedVehicle.id_vehiculo));
+      const loaded = await loadRemoteVehicle(selectedVehicle);
+      setDeviceStatus('UNKNOWN', 'Aún no existe confirmación WSS de hardware.');
+      deviceDeclaredDisconnected = false;
+      document.querySelector('#remote-device-confirm').checked = false;
+      observer.setEnabled(true);
+      observer.connect();
+      ui.text('#session-message', `Sesión activa: ${profile?.nombre ?? profile?.email ?? 'usuario'} · tokens solo en memoria.`);
+      ui.feedback('#remote-feedback', loaded ? 'Servicios comprobados; WSS conectándose automáticamente.' : 'Sesión válida; algunos recursos remotos no están disponibles.', loaded ? 'success' : 'warning');
+      return loaded;
+    } catch (error) {
+      observer.setEnabled(false);
+      remoteResourcesReady = false;
+      ui.feedback('#remote-feedback', `Sesión válida, pero falló la carga automática: ${remoteErrorMessage(error)}`, 'warning');
+      writeLog('warn', 'Carga automática de recursos remotos fallida', { status: error?.status ?? 0 });
+      return false;
+    }
   } catch (error) {
     observer.setEnabled(false);
     if (session.isAuthenticated()) session.clear();
     api.setRemoteEnabled(false);
     remoteResourcesReady = false;
     resetLocalVehicleSelector();
-    ui.feedback('#remote-feedback', `No se inició la sesión: ${remoteErrorMessage(error)}`, 'warning');
+    ui.feedback('#login-feedback', `No se inició la sesión: ${remoteErrorMessage(error)}`, 'warning');
     ui.text('#login-message', 'No se inició la sesión; no se conservaron credenciales ni tokens.');
     writeLog('warn', 'Inicio de sesión remoto fallido', { status: error?.status ?? 0 });
     return false;
@@ -272,20 +316,22 @@ async function beginRemoteSession(email, password) {
 }
 async function endRemoteSession() {
   if (operationMode === MODES.REMOTE_COMMANDS) await safetyShutdown('Cierre de sesión remota', { sendStop: true });
+  vehicleLoadGeneration += 1;
+  vehicleLoadAbort?.abort();
+  vehicleLoadAbort = null;
+  connectivity.stopPolling();
   observer.setEnabled(false);
   await session.logout();
   api.setRemoteEnabled(false);
   catalog = simulatedCatalog(CONFIG.vehicleId);
   remoteResourcesReady = false;
-  deviceStatus = 'UNKNOWN';
+  setDeviceStatus('UNKNOWN', 'Sin sesión autenticada ni confirmación WSS de hardware.');
   deviceDeclaredDisconnected = false;
   controller.setCatalog(catalog, CONFIG.vehicleId);
   resetLocalVehicleSelector();
   ui.text('#catalog-status', 'Catálogo simulado local');
   ui.text('#history-status', 'No consultado');
-  ui.text('#device-state', 'Sin estado remoto');
   ui.text('#remote-feedback', 'Sesión cerrada; transporte de comandos remoto bloqueado.');
-  ui.text('#login-message', 'Sesión cerrada; credenciales y tokens se descartaron de memoria.');
   updateOperationUI('Sesión remota cerrada.');
 }
 function shakeDiagnosticText(diagnostic) {
@@ -442,8 +488,8 @@ function setupEvents() {
     ui.feedback('#button-feedback', accepted ? operationMode === MODES.REMOTE_COMMANDS ? `${name}: REST aceptado; esperando WSS, sin confirmación física.` : `${name}: aceptado localmente; no enviado.` : `${name}: bloqueado; habilita el control y confirma neutral.`, accepted ? 'success' : 'warning');
   }));
   document.querySelector('#btn-clear-log').addEventListener('click', () => { log.clear(); document.querySelector('#event-log').replaceChildren(); });
-  document.querySelector('#btn-public-diagnostic').addEventListener('click', async () => { api.setRemoteEnabled(true); ui.feedback('#remote-feedback', 'Ejecutando GET /health y GET /health/db; no requiere credenciales.', 'pending'); await connectivity.check({ allowRemote: true }); ui.text('#login-message', 'Diagnóstico HTTPS habilitado por acción explícita; inicia sesión solo con tus credenciales.'); });
-  document.querySelector('#login-form').addEventListener('submit', async (event) => { event.preventDefault(); if (session.isAuthenticated()) { await endRemoteSession(); return; } const email = document.querySelector('#login-email').value.trim(); const password = document.querySelector('#login-password').value; if (!email || !password) { ui.feedback('#remote-feedback', 'Escribe correo y contraseña para iniciar el diagnóstico autenticado.', 'warning'); return; } const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; ui.feedback('#remote-feedback', 'Iniciando sesión; la contraseña no se registra.', 'pending'); try { await beginRemoteSession(email, password); } finally { document.querySelector('#login-password').value = ''; button.disabled = false; } });
+  document.querySelector('#login-form').addEventListener('submit', async (event) => { event.preventDefault(); const email = document.querySelector('#login-email').value.trim(); const password = document.querySelector('#login-password').value; if (!email || !password) { ui.feedback('#login-feedback', 'Escribe correo y contraseña para iniciar sesión.', 'warning'); return; } const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; ui.feedback('#login-feedback', 'Iniciando sesión; la contraseña no se registra.', 'pending'); try { await beginRemoteSession(email, password); } finally { document.querySelector('#login-password').value = ''; button.disabled = false; } });
+  document.querySelector('#btn-session-logout').addEventListener('click', () => { void endRemoteSession(); });
   document.querySelector('#operation-mode').addEventListener('change', async (event) => { event.target.disabled = true; await switchOperationMode(event.target.value); event.target.disabled = false; });
   document.querySelector('#remote-device-confirm').addEventListener('change', (event) => { deviceDeclaredDisconnected = Boolean(event.target.checked) && deviceStatus !== 'CONNECTED' && deviceStatus !== 'READY'; if (deviceDeclaredDisconnected) setDeviceStatus('DECLARED_DISCONNECTED', 'Declaración local; no equivale a telemetría física.'); else setDeviceStatus('UNKNOWN', 'Sin declaración de desconexión.'); });
   document.querySelector('#btn-copy-wss').addEventListener('click', copyWssUrl);
@@ -454,4 +500,4 @@ function setupEvents() {
   window.addEventListener('pagehide', () => stopForLifecycle('Página cerrada'));
 }
 
-setupLocalEnableButton(); setupSimulator(); setupEvents(); updateAuthUI(); updateOperationUI(); connectivity.check({ allowRemote: false }); observer.connect(); controller.setContext({ sensorActive: true, calibrated: false, neutral: false }); simulatorSample(); writeLog('info', 'IoT Motion Lab iniciado en modo local; diagnósticos remotos requieren acción explícita');
+setupLocalEnableButton(); setupSimulator(); setupEvents(); updateAuthUI(); updateOperationUI(); connectivity.check({ allowRemote: false }); controller.setContext({ sensorActive: true, calibrated: false, neutral: false }); simulatorSample(); writeLog('info', 'IoT Motion Lab espera autenticación; la simulación se habilitará después del login');

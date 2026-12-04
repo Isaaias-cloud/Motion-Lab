@@ -1,8 +1,8 @@
-# Estado actual — ES-05.2
+# Estado actual — ES-05.3
 
 **Fecha:** 2026-12-04
-**Fase:** ES-05.2 preparada localmente; prueba remota manual pendiente de ejecución por el usuario
-**Modo:** simulación local por defecto; modo remoto explícito sin carrito
+**Fase:** ES-05.3 preparada localmente; validación autenticada desde navegador pendiente de ejecución por el usuario
+**Modo:** login obligatorio; simulación local por defecto después de autenticarse
 **Hardware:** no conectado
 **Producción:** solo se intentaron GET públicos de diagnóstico; sin autenticación, escrituras ni WSS
 
@@ -24,6 +24,11 @@
 - Cierre seguro visible: deshabilita control, espera solicitudes, registra DETENER, consulta estado final y advierte que DETENER registrado no prueba parada física.
 - Cliente WSS observador usa JWT de usuario, filtra vehículo/evento, no usa `device_token`, reconecta cierres recuperables y trata 4401/4403 con renovación de sesión.
 - La sesión consulta identidad, vehículos autorizados, catálogo real, estado e historial; los recursos se mantienen separados de la simulación local.
+- La pantalla de login es obligatoria; el panel principal permanece oculto hasta completar login y `GET /auth/me`, y cerrar sesión regresa a la pantalla de acceso.
+- Después del login se comprueban automáticamente API, RDS, vehículos, catálogo y WSS; un único vehículo se selecciona automáticamente y varios comienzan con el primero autorizado.
+- API/RDS se supervisan cada 15 segundos sin comprobaciones simultáneas ni acumuladas; WSS conserva espera progresiva y evita sockets duplicados.
+- Los indicadores API, RDS y WSS son independientes: `Verificando` no es verde; verde requiere respuesta/conexión comprobada y rojo representa error, desconexión o falta de verificación.
+- La renovación de sesión usa `expires_in` o la expiración real del servidor; no se fija una vigencia de 900 ni 14400 segundos.
 - La interfaz distingue API, RDS, WSS, identidad, catálogo, estado declarado del dispositivo, historial, último evento WSS y modo simulado.
 - SensorManager exige contexto seguro cuando el navegador lo reporta, solicita permisos desde interacción explícita y detiene estado/listeners correctamente.
 - `.nojekyll` y rutas relativas preparadas para un subdirectorio de GitHub Pages.
@@ -42,7 +47,7 @@
 - Corrección de la base CSS de orientación: beta y gamma invierten su sentido visual sin cambiar alpha.
 - Pruebas unitarias e integración aisladas.
 
-## Pendiente de ES-05.2
+## Pendiente de ES-05.3
 
 - Validación en teléfono Android/iOS real.
 - Nueva confirmación física de signos beta, gamma y alpha después de la corrección.
@@ -55,6 +60,7 @@
 - Validación física de AVANZAR/RETROCEDER, pala izquierda/derecha y sacudidas horizontal/vertical.
 - Validación física de sacudida vertical ascendente y descendente.
 - Validación física del cambio vertical/horizontal y de las asignaciones contextuales de gamma/beta.
+- Validación manual en navegador de la pantalla inicial, login válido/inválido, comprobación automática, polling, cambio de vehículo, reconexión WSS y cierre de sesión.
 
 ## No realizado
 
@@ -63,10 +69,11 @@
 - Acceso directo a RDS/AWS, cambios de CORS, Caddy, EC2, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-05.2
+## Verificación ES-05.3
 
-- Suite automatizada: 60 pruebas aprobadas; se conservaron las 54 previas y se agregaron regresiones de transporte REST remoto simulado, serialización, timeout, DETENER, códigos bloqueados y ausencia de confirmación física.
+- Suite automatizada: 65 pruebas aprobadas; se conservaron las 60 previas y se agregaron regresiones de login obligatorio en memoria, expiración dinámica, polling API/RDS, estados independientes, selección automática de vehículo y WSS sin duplicados.
 - `npm run check`: aprobado.
+- `git diff --check`: aprobado.
 - Teléfono Android/iOS real: el usuario reportó como aprobados los diez comandos 0,1,2,3,4,5,6,8,9,10; 12 y 13 no se activaron durante su prueba. Los modos ES-04.6 aún no se han validado físicamente.
 - Precisión absoluta/magnética: no garantizada por el navegador.
 - El usuario reportó DNS, `/health`, `/health/db`, login y WSS de producción correctos; Codex no repitió login, WSS ni POST de comando durante la implementación.

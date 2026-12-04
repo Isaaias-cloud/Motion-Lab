@@ -50,9 +50,9 @@ export class ApiClient {
   async logout(refreshToken) { if (!this.allowRemote) return null; return this.request('/auth/logout', { method: 'POST', body: refreshToken ? { refresh_token: refreshToken } : {} }); }
   async me() { this.requireRemote('Sesión'); return this.request('/auth/me'); }
   async authorizedVehicles() { this.requireRemote('Consulta de vehículos'); return this.request('/me/vehiculos'); }
-  async commands(vehicleId) { this.requireRemote('Consulta de catálogo'); return this.request(`/comandos/vehiculo/${encodeURIComponent(vehicleId)}`); }
-  async state(vehicleId) { this.requireRemote('Consulta de estado'); return this.request(`/estado/vehiculo/${encodeURIComponent(vehicleId)}`); }
-  async history(vehicleId) { this.requireRemote('Consulta de historial'); return this.request(`/vehiculos/${encodeURIComponent(vehicleId)}/historial`); }
+  async commands(vehicleId, options = {}) { this.requireRemote('Consulta de catálogo'); return this.request(`/comandos/vehiculo/${encodeURIComponent(vehicleId)}`, options); }
+  async state(vehicleId, options = {}) { this.requireRemote('Consulta de estado'); return this.request(`/estado/vehiculo/${encodeURIComponent(vehicleId)}`, options); }
+  async history(vehicleId, options = {}) { this.requireRemote('Consulta de historial'); return this.request(`/vehiculos/${encodeURIComponent(vehicleId)}/historial`, options); }
 
   async sendCommand(vehicleId, { id_comando, conectado, origen } = {}, options = {}) {
     if (!this.allowRemote) throw new ApiError('Escrituras remotas bloqueadas: requieren sesión diagnóstica habilitada');
