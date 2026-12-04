@@ -1,10 +1,10 @@
-# Estado actual — ES-04.6
+# Estado actual — ES-05.1
 
 **Fecha:** 2026-12-03
-**Fase:** ES-04.6 preparada localmente; validación física de modos pendiente
+**Fase:** ES-05.1 preparada localmente; validación autenticada de usuario y WSS de producción pendiente
 **Modo:** simulación local; transporte remoto bloqueado
 **Hardware:** no conectado
-**Producción:** no utilizada
+**Producción:** solo se intentaron GET públicos de diagnóstico; sin autenticación, escrituras ni WSS
 
 ## Implementado
 
@@ -17,8 +17,10 @@
 - Máquina de estados segura con habilitación local explícita por pulsación; la variante mantenida queda disponible para el modo físico futuro.
 - STOP local prioritario.
 - Catálogo local explícitamente simulado.
-- REST/WSS preparados pero bloqueados mediante flags separados para diagnóstico, observación y escritura.
-- Cliente WSS observador valida vehículo/evento, evita sesiones anteriores y trata expiración JWT sin reconexión automática.
+- REST/WSS preparados mediante habilitación diagnóstica explícita, con tokens únicamente en memoria y flags separados para diagnóstico, observación y escritura.
+- Cliente WSS observador usa JWT de usuario, filtra vehículo/evento, no usa `device_token`, reconecta cierres recuperables y trata 4401/4403 con renovación de sesión.
+- La sesión consulta identidad, vehículos autorizados, catálogo real, estado e historial; los recursos se mantienen separados de la simulación local.
+- La interfaz distingue API, RDS, WSS, identidad, catálogo, estado declarado del dispositivo, historial, último evento WSS y modo simulado.
 - SensorManager exige contexto seguro cuando el navegador lo reporta, solicita permisos desde interacción explícita y detiene estado/listeners correctamente.
 - `.nojekyll` y rutas relativas preparadas para un subdirectorio de GitHub Pages.
 - Renderizador 3D basado en `Rz(alpha) · Rx(beta) · Ry(gamma)`, conversión explícita a CSS `matrix3d` y representación frontal/posterior del teléfono.
@@ -36,13 +38,13 @@
 - Corrección de la base CSS de orientación: beta y gamma invierten su sentido visual sin cambiar alpha.
 - Pruebas unitarias e integración aisladas.
 
-## Pendiente de ES-04.6
+## Pendiente de ES-05.1
 
 - Validación en teléfono Android/iOS real.
 - Nueva confirmación física de signos beta, gamma y alpha después de la corrección.
 - Validación de permisos en navegadores reales.
 - Medición de sensibilidad y frecuencia de eventos.
-- Cualquier sesión REST/WSS autenticada requiere autorización posterior; las pruebas de esta fase usan mocks.
+- El diagnóstico REST/WSS real requiere acción explícita del usuario y credenciales introducidas en el formulario; las pruebas automatizadas usan adaptadores falsos.
 - Confirmación visual desde el teléfono de alpha, beta, gamma y rotaciones combinadas.
 - Confirmación desde el teléfono de la secuencia activar sensores → calibrar → habilitar → gesto sin mantener pulsado → deshabilitar.
 - Validación física de AVANZAR/RETROCEDER, pala izquierda/derecha y sacudidas horizontal/vertical.
@@ -51,16 +53,17 @@
 
 ## No realizado
 
-- Login real y WSS real.
-- Comandos remotos.
-- RDS, AWS, CORS, firmware o hardware.
+- Nueva sesión autenticada desde el teléfono y observación WSS de producción.
+- Comandos remotos, renovaciones, `demo-remota`, `device_token` y handshake de hardware.
+- Acceso directo a RDS/AWS, cambios de CORS, Caddy, EC2, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-04.6
+## Verificación ES-05.1
 
-- Suite automatizada: 49 pruebas aprobadas después de las correcciones locales.
+- Suite automatizada: 54 pruebas aprobadas; se conservaron las 49 previas y se agregaron regresiones de auth, catálogo, redacción, bloqueo remoto y WSS.
 - `npm run check`: aprobado.
 - Teléfono Android/iOS real: el usuario reportó como aprobados los diez comandos 0,1,2,3,4,5,6,8,9,10; 12 y 13 no se activaron durante su prueba. Los modos ES-04.6 aún no se han validado físicamente.
 - Precisión absoluta/magnética: no garantizada por el navegador.
+- Endpoints públicos de producción: no verificables desde este entorno; las solicitudes HTTPS expiraron por resolución/conectividad externa. No se usaron credenciales ni se ejecutaron escrituras.
 - WSS de producción: no probado; únicamente se probó el adaptador con WebSocket falso.
 - Hardware y movimiento físico: no conectados ni verificados.

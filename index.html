@@ -28,7 +28,7 @@
       <div class="status-item"><span class="status-dot dot-muted"></span><span>API</span><strong id="api-status">Sin verificar</strong></div>
       <div class="status-item"><span class="status-dot dot-muted"></span><span>RDS</span><strong id="rds-status">Sin verificar</strong></div>
       <div class="status-item"><span class="status-dot dot-muted"></span><span>WSS</span><strong id="wss-status">Sin verificar</strong></div>
-      <div class="status-item"><span class="status-dot dot-muted"></span><span>Vehículo</span><strong id="vehicle-label">Excavadora IoT · 1</strong></div>
+      <div class="status-item"><span class="status-dot dot-muted"></span><span>Vehículo</span><strong id="vehicle-label">Excavadora IoT · 1 · local</strong></div>
     </section>
 
     <section class="main-grid mt-3">
@@ -63,7 +63,7 @@
         <div class="command-display mode-display"><span>Modo de orientación</span><strong id="orientation-mode">VERTICAL</strong><small id="orientation-mode-detail">Calibración vertical pendiente</small><small id="mode-calibration">Vertical: pendiente · Horizontal: pendiente</small><small id="orientation-guide">Calibra la posición vertical neutral para comenzar.</small></div>
         <div class="gesture-display"><span>Gesto candidato</span><strong id="gesture-candidate">DETENER</strong><small id="gesture-stability">Estabilidad: 0 ms</small><div class="confirmed-gesture"><span>Gesto confirmado</span><strong id="gesture-name">DETENER</strong></div><small id="gesture-reason">Neutral o sin datos válidos</small><small id="relative-angles">Ángulos relativos: calibra neutral</small><small id="shake-readout">Sacudida · horizontal — m/s² · vertical — m/s²</small><small id="shake-diagnostic">Última sacudida vertical: sin registro</small></div>
         <div class="command-display"><span>Comando seleccionado</span><strong id="command-name">DETENER</strong><code id="command-code">código 0</code><small id="command-acceptance">Sin aceptación local</small></div>
-        <div class="safety-note"><span class="status-dot dot-warning"></span><span id="safety-message">El transporte remoto está bloqueado durante ES-03.</span></div>
+        <div class="safety-note"><span class="status-dot dot-warning"></span><span id="safety-message">El transporte remoto de comandos está bloqueado durante ES-05.1.</span></div>
         <div class="control-actions-bar">
           <button class="btn btn-danger btn-stop" id="btn-stop">■ DETENER</button>
           <button class="btn btn-secondary btn-hold" id="btn-local-toggle">Habilitar control</button>
@@ -93,22 +93,24 @@
 
     <section class="lower-grid mt-3">
       <article class="card-panel session-panel">
-        <div class="panel-heading"><div><p class="eyebrow">PREPARACIÓN REMOTA</p><h2>Sesión futura</h2></div><span class="badge text-bg-secondary">BLOQUEADA</span></div>
+        <div class="panel-heading"><div><p class="eyebrow">DIAGNÓSTICO REMOTO</p><h2>Sesión de usuario</h2></div><span class="badge text-bg-secondary" id="auth-status">No autenticada</span></div>
         <form id="login-form" novalidate>
-          <div class="row g-2"><div class="col-md-5"><label for="login-email">Correo</label><input class="form-control" id="login-email" type="email" autocomplete="off"></div><div class="col-md-5"><label for="login-password">Contraseña</label><input class="form-control" id="login-password" type="password" autocomplete="off"></div><div class="col-md-2 d-flex align-items-end"><button class="btn btn-outline-light w-100" type="submit">Preparar</button></div></div>
+          <div class="row g-2"><div class="col-md-5"><label for="login-email">Correo</label><input class="form-control" id="login-email" type="email" autocomplete="username"></div><div class="col-md-5"><label for="login-password">Contraseña</label><input class="form-control" id="login-password" type="password" autocomplete="current-password"></div><div class="col-md-2 d-flex align-items-end"><button class="btn btn-outline-light w-100" id="login-action" type="submit">Iniciar sesión</button></div></div>
         </form>
-        <p class="small-muted mt-2 mb-0" id="login-message">ES-03 conserva login y WSS como preparación bloqueada; no se envían credenciales desde esta versión.</p>
+        <p class="small-muted mt-2 mb-0" id="login-message">La sesión es opcional: los tokens viven solo en memoria y no habilitan comandos físicos.</p>
+        <p class="small-muted mb-0" id="identity-status">Sin identidad remota</p>
+        <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-outline-info" id="btn-public-diagnostic" type="button">Verificar API/RDS</button><span class="small-muted align-self-center" id="remote-feedback">Diagnóstico remoto sin habilitación.</span></div>
         <div class="vehicle-selector mt-3"><label for="vehicle-select">Vehículos autorizados</label><select class="form-select" id="vehicle-select"><option value="1">Excavadora IoT · 1 · local</option></select></div>
       </article>
       <article class="card-panel diagnostic-panel">
         <div class="panel-heading"><div><p class="eyebrow">DIAGNÓSTICO</p><h2>Cadena de eventos</h2></div><button class="btn btn-sm btn-outline-secondary" id="btn-clear-log">Limpiar</button></div>
-        <div class="diagnostic-grid"><div><span>Última solicitud REST</span><strong id="last-rest">—</strong></div><div><span>Respuesta HTTP</span><strong id="last-http">—</strong></div><div><span>Último evento WSS</span><strong id="last-wss">—</strong></div><div><span>Modo de muestra</span><strong id="sample-mode">SINTÉTICA</strong></div><div><span>Última acción</span><strong id="last-action">—</strong></div></div>
+        <div class="diagnostic-grid"><div><span>Última solicitud REST</span><strong id="last-rest">—</strong></div><div><span>Respuesta HTTP</span><strong id="last-http">—</strong></div><div><span>Último evento WSS</span><strong id="last-wss">—</strong></div><div><span>Estado declarado del dispositivo</span><strong id="device-state">Sin estado remoto</strong></div><div><span>Catálogo</span><strong id="catalog-status">Catálogo simulado local</strong></div><div><span>Historial</span><strong id="history-status">No consultado</strong></div><div><span>Modo de muestra</span><strong id="sample-mode">SINTÉTICA</strong></div><div><span>Última acción</span><strong id="last-action">—</strong></div></div>
         <ol class="event-log" id="event-log" aria-live="polite"></ol>
       </article>
     </section>
   </main>
 
-  <footer class="footer container-fluid shell-width"><span>Desarrollado por Isaaias Arrieta Prado · 2026</span><span>Sin hardware · sin producción · ES-03</span></footer>
+  <footer class="footer container-fluid shell-width"><span>Desarrollado por Isaaias Arrieta Prado · 2026</span><span>Sin hardware · comandos remotos bloqueados · ES-05.1</span></footer>
   <script type="module" src="./assets/js/app.js"></script>
 </body>
 </html>

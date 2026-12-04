@@ -2,11 +2,11 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-04.6
+## Estado de ES-05.1
 
 La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
-El transporte REST/WSS real está preparado mediante adaptadores y flags independientes, pero continúa bloqueado. No se realizan login real, conexiones WSS, comandos, escrituras de producción ni conexiones de hardware.
+La integración HTTPS/WSS de usuario está preparada para diagnóstico explícito: el usuario puede iniciar sesión, consultar identidad, vehículos, catálogo, estado e historial, y observar WSS con JWT en memoria. El diagnóstico no se ejecuta al cargar la página. El transporte REST de comandos, sus renovaciones, `demo-remota`, `device_token` y el hardware permanecen bloqueados.
 
 ## Ejecución local
 
@@ -27,6 +27,16 @@ Abre `http://127.0.0.1:5500/`. Para sensores reales se requiere `localhost` o HT
 3. Pulsa **Habilitar control** una vez; no es necesario mantenerlo presionado.
 4. Mueve los controles del simulador o el teléfono.
 5. Pulsa **DETENER** para cancelar, o **Deshabilitar control** para salir del control local.
+
+## Diagnóstico remoto opcional
+
+1. Pulsa **Verificar API/RDS** para solicitar únicamente `GET /health` y `GET /health/db`.
+2. Escribe tus credenciales en el formulario y pulsa **Iniciar sesión**. No se incluyen credenciales en pruebas, archivos, bitácora ni almacenamiento persistente.
+3. La sesión consulta `/auth/me`, `/me/vehiculos`, catálogo, estado e historial; los tokens permanecen solo en memoria.
+4. El WSS observador usa `wss://api-iot-26.duckdns.org/ws/vehiculo/{id}?token=JWT`, filtra el vehículo y reconecta cierres recuperables. Un cierre `1006` se informa sin atribuir una causa única.
+5. **Cerrar sesión** desconecta WSS, descarta tokens y vuelve al catálogo simulado.
+
+Esta fase no confirma disponibilidad de producción ni movimiento físico. Una respuesta REST, un evento WSS o un ACK no equivale a ejecución del vehículo.
 
 El simulador modifica alpha, beta, gamma y aceleración vertical; también ofrece sacudidas ascendentes/descendentes. Las muestras sintéticas se marcan como `SINTÉTICA` y los eventos como `SIMULADO`.
 
@@ -68,6 +78,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-04.4: direcciones y sacudidas](docs/es04.4-direcciones-sacudidas.md)
 - [ES-04.5: sacudidas verticales y controles auxiliares](docs/es04.5-sacudidas-verticales.md)
 - [ES-04.6: modos de orientación](docs/es04.6-modos-orientacion.md)
+- [ES-05.1: diagnóstico AWS, autenticación y WSS](docs/es05.1-aws-wss.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

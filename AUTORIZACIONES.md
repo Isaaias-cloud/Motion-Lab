@@ -32,15 +32,21 @@ La corrección local de sacudidas verticales, el diagnóstico persistente y los 
 
 La máquina local de modos VERTICAL/HORIZONTAL, sus calibraciones relativas y sus pruebas son cambios autorizados dentro del workspace. No habilitan login, WSS, REST de comandos, hardware ni publicación.
 
+## ES-05.1 — Diagnóstico AWS, autenticación de usuario y observación WSS
+
+Se autoriza dentro de este workspace preparar y validar de forma no destructiva la integración HTTPS/WSS de usuario: consultas GET de salud, autenticación iniciada por el usuario, renovación y cierre de sesión en memoria, identidad, vehículos autorizados, catálogo, estado, historial y observación WSS filtrada por vehículo. También se autoriza inspeccionar el backend de referencia en `Proyecto_carrito\python-apis` sin modificarlo.
+
+No se autoriza enviar `POST /vehiculos/{id_vehiculo}/comando`, ejecutar renovaciones de comandos, publicar `demo-remota`, usar `device_token`, conectar hardware, acceder directamente a RDS/AWS, cambiar Caddy/EC2/CORS/firmware ni hacer `git push`. Las credenciales deben ser introducidas por el usuario y no persistirse ni registrarse.
+
 ## Bloqueos vigentes
 
 - REST de escritura real: bloqueado por `CONFIG.remoteCommandsEnabled: false`.
-- Diagnóstico, login y catálogo remotos: bloqueados por `CONFIG.remoteDiagnosticsEnabled: false`.
-- WSS observador real: bloqueado por la configuración de observación desactivada.
+- Diagnóstico, login, catálogo y observación WSS: permitidos únicamente por acción explícita del usuario y con tokens en memoria.
+- REST de comandos y renovaciones: bloqueados por `CONFIG.remoteCommandsEnabled: false`.
 - `demo-remota`: no implementado.
 - RDS/AWS/CORS/firmware/hardware: sin cambios.
 - GitHub remoto y publicación: no ejecutados.
 
-La barrera está codificada en `CONFIG.remoteCommandsEnabled`, `CONFIG.remoteDiagnosticsEnabled`, `ApiClient`, `RemoteCommandAdapter` y `WsClient`.
+La barrera de escritura está codificada en `CONFIG.remoteCommandsEnabled`, `ApiClient`, `RemoteCommandAdapter` y `WsClient`; el acceso diagnóstico requiere además una sesión iniciada por el usuario.
 
 Una fase posterior autorizada debe actualizar este archivo antes de habilitar cualquier llamada real y debe definir usuario de prueba, ventana, vehículo, endpoints permitidos, evidencia y criterio de reversión.
