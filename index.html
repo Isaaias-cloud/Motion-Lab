@@ -60,7 +60,7 @@
 
       <aside class="card-panel control-panel">
         <div class="panel-heading"><div><p class="eyebrow">CONTROL SEGURO</p><h2>Intención y comando</h2></div><span class="badge text-bg-secondary" id="control-state">DESARMADO</span></div>
-        <div class="gesture-display"><span>Gesto candidato</span><strong id="gesture-candidate">DETENER</strong><small id="gesture-stability">Estabilidad: 0 ms</small><div class="confirmed-gesture"><span>Gesto confirmado</span><strong id="gesture-name">DETENER</strong></div><small id="gesture-reason">Neutral o sin datos válidos</small><small id="relative-angles">Ángulos relativos: calibra neutral</small><small id="shake-readout">Sacudida · horizontal — m/s² · vertical — m/s²</small></div>
+        <div class="gesture-display"><span>Gesto candidato</span><strong id="gesture-candidate">DETENER</strong><small id="gesture-stability">Estabilidad: 0 ms</small><div class="confirmed-gesture"><span>Gesto confirmado</span><strong id="gesture-name">DETENER</strong></div><small id="gesture-reason">Neutral o sin datos válidos</small><small id="relative-angles">Ángulos relativos: calibra neutral</small><small id="shake-readout">Sacudida · horizontal — m/s² · vertical — m/s²</small><small id="shake-diagnostic">Última sacudida vertical: sin registro</small></div>
         <div class="command-display"><span>Comando seleccionado</span><strong id="command-name">DETENER</strong><code id="command-code">código 0</code><small id="command-acceptance">Sin aceptación local</small></div>
         <div class="safety-note"><span class="status-dot dot-warning"></span><span id="safety-message">El transporte remoto está bloqueado durante ES-03.</span></div>
         <div class="control-actions-bar">
@@ -72,6 +72,8 @@
           <button class="btn btn-outline-light" data-command-code="5">Ruido</button>
           <button class="btn btn-outline-light" data-command-code="6">Velocidad</button>
           <button class="btn btn-outline-light" data-command-code="8">Luz</button>
+          <button class="btn btn-outline-light" data-command-code="12">Mirar arriba</button>
+          <button class="btn btn-outline-light" data-command-code="13">Mirar abajo</button>
         </div>
         <p class="action-feedback feedback-muted" id="button-feedback" aria-live="polite">Acción de botón: ninguna.</p>
         <div class="simulator-card">

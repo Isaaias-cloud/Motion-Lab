@@ -24,8 +24,8 @@ El controlador aplica una única generación de operación, un único comando ac
 - `geometry.js`: ángulos, matrices, transformación a mundo y vertical.
 - `calibration.js`: neutral estable y diferencias relativas.
 - `orientation-engine.js`: beta/gamma/alpha con zona muerta, histéresis y estabilidad.
-- `shake-engine.js`: ciclo aceleración/frenado/bloqueo.
-- `command-controller.js`: arbitraje y seguridad; separa reconocimiento de gestos de la habilitación local y conserva el modo de botón mantenido para una integración física futura.
+- `shake-engine.js`: ciclos de aceleración/frenado/bloqueo vertical y alternancia horizontal, sin DOM ni red.
+- `command-controller.js`: arbitraje y seguridad; separa reconocimiento de gestos de la habilitación local, conserva el modo de botón mantenido para una integración física futura y temporiza pulsos manuales locales.
 - `api-client.js`, `auth-session.js`, `ws-client.js`: contratos futuros, con escritura remota bloqueada.
 - `simulation-adapter.js`: transporte local sin red.
 - `ui.js`, `phone-renderer.js`: presentación, feedback de estados y matriz 3D CSS basada en orientación absoluta.

@@ -24,3 +24,13 @@ test('expone magnitud horizontal después de la transformación al mundo', () =>
   assert.equal(result.y, 0);
   assert.equal(result.z, 0);
 });
+
+test('identifica el eje vertical mundial en distintas orientaciones', () => {
+  const cases = [
+    { acceleration: { x: 0, y: 6, z: 0 }, orientation: { alpha: 0, beta: 0, gamma: 0 } },
+    { acceleration: { x: 6, y: 0, z: 0 }, orientation: { alpha: 90, beta: 0, gamma: 0 } },
+    { acceleration: { x: 0, y: 0, z: -6 }, orientation: { alpha: 0, beta: 90, gamma: 0 } },
+    { acceleration: { x: 0, y: 6, z: 0 }, orientation: { alpha: 0, beta: 0, gamma: 90 } },
+  ];
+  for (const sample of cases) assert.ok(Math.abs(worldVerticalAcceleration(sample).value - 6) < 1e-12);
+});

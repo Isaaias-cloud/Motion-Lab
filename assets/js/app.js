@@ -31,9 +31,16 @@ let sampleHistory = [];
 let simulatorActive = true;
 let lastSample = null;
 let syntheticValues = { alpha: 0, beta: 0, gamma: 0, acceleration: { x: 0, y: 0, z: 0 } };
+let latestShakeDiagnostic = null;
+let lastAcceptedCommand = '—';
 
 function fmt(value, digits = 1) { return Number.isFinite(value) ? Number(value).toFixed(digits) : '—'; }
 function timeLabel() { return new Date().toLocaleTimeString(); }
+function shakeDiagnosticText(diagnostic) {
+  if (!diagnostic) return `Última sacudida vertical: sin registro · último comando ${lastAcceptedCommand}`;
+  const recognizedAt = diagnostic.recognizedAt ? new Date(diagnostic.recognizedAt).toLocaleTimeString() : 'en curso';
+  return `Última vertical: +${fmt(diagnostic.verticalPositiveMax)} / ${fmt(diagnostic.verticalNegativeMin)} m/s² · ${fmt(diagnostic.durationMs, 0)} ms · umbral ${fmt(diagnostic.thresholdMps2)} · ${diagnostic.direction ?? '—'} · ${diagnostic.result} · ${diagnostic.reason} · comando ${lastAcceptedCommand} · ${recognizedAt}`;
+}
 function updateController(state) {
   const labels = { [STATES.DISARMED]: 'DESARMADO', [STATES.CALIBRATING]: 'CALIBRANDO', [STATES.ARMED]: 'HABILITADO', [STATES.CONFIRMING]: 'ESPERANDO GESTO', [STATES.EXECUTING]: 'EJECUTANDO LOCAL', [STATES.STOPPING]: 'DETENIENDO', [STATES.FAILED]: 'BLOQUEADO' };
   const tones = { [STATES.ARMED]: 'success', [STATES.EXECUTING]: 'info', [STATES.CONFIRMING]: 'warning', [STATES.STOPPING]: 'danger', [STATES.FAILED]: 'danger' };
@@ -41,6 +48,7 @@ function updateController(state) {
   ui.text('#command-name', state.active?.nombre ?? 'DETENER');
   ui.text('#command-code', `código ${state.active?.codigo ?? 0}`);
   ui.text('#command-acceptance', state.active ? state.reason === 'comando simulado' ? 'Aceptado localmente · SIMULADO · no enviado' : 'Solicitud local en curso · no enviado' : state.state === STATES.STOPPING ? 'DETENER local prioritario' : 'Sin aceptación local');
+  if (state.reason === 'comando simulado' && state.active) { lastAcceptedCommand = state.active.nombre; ui.text('#shake-diagnostic', shakeDiagnosticText(latestShakeDiagnostic)); }
   ui.setHoldState(state.armed ? 'habilitado; pulsa para deshabilitar' : state.hold ? 'esperando neutral' : 'deshabilitado', state.armed ? 'success' : state.hold ? 'warning' : 'muted');
   ui.text('#safety-message', state.armed ? 'Control local habilitado; solo existe un comando activo.' : 'El transporte remoto está bloqueado durante ES-03.');
   if (state.reason && state.reason !== 'contexto actualizado') ui.text('#last-action', `${state.reason} · ${timeLabel()}`);
@@ -64,9 +72,11 @@ function processSample(sample) {
       if (relative?.ambiguous) { calibration = null; orientationEngine.reset(); controller.critical(relative.reason); ui.text('#calibration-state', 'Invalidada'); writeLog('warn', relative.reason); return; }
       const orientation = orientationEngine.update(relative, sample.at);
       const shake = shakeEngine.update(sample.vertical, sample.at);
+      latestShakeDiagnostic = shake.diagnostic;
       const shakeCandidate = shake.candidateName && shake.candidateName !== 'SACUDIDA' ? shake.candidateName : null;
       const shakeVisible = shake.busy || Boolean(shakeCandidate);
       ui.text('#shake-readout', `Sacudida · horizontal ${fmt(shake.horizontalAcceleration)} m/s² · vertical ${fmt(shake.verticalAcceleration)} m/s²${shake.lockoutMs ? ` · bloqueo ${Math.ceil(shake.lockoutMs)} ms` : ''}`);
+      ui.text('#shake-diagnostic', shakeDiagnosticText(latestShakeDiagnostic));
       ui.text('#relative-angles', `Relativo: α ${fmt(relative.alpha)}° · β ${fmt(relative.beta)}° · γ ${fmt(relative.gamma)}°`);
       ui.text('#gesture-candidate', shakeVisible ? shake.candidateName : orientation.candidateName);
       ui.text('#gesture-stability', shakeVisible ? `${shake.reason}${shake.direction ? ` · ${shake.direction}` : ''}` : `Estabilidad: ${Math.round(orientation.stabilityMs)} / ${CONFIG.gestureStableMs} ms${orientation.stable ? ' · CONFIRMADO' : ''}`);

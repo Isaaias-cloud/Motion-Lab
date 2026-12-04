@@ -105,3 +105,28 @@ test('bloquea sacudida horizontal deshabilitada y prioriza DETENER', async () =>
   assert.equal(controller.armed, false);
   assert.equal(events.at(-1).codigo, 0);
 });
+
+test('usa botones manuales 12 y 13 con el mismo controlador y pulso temporizado', async () => {
+  const events = []; let scheduled = null;
+  const controller = new CommandController({
+    catalog: simulatedCatalog(1),
+    adapter: new SimulationAdapter({ onEvent: (event) => events.push(event) }),
+    enablement: 'latch',
+    schedule: (callback) => { scheduled = callback; return callback; },
+    cancelSchedule: () => {},
+  });
+  controller.setContext({ sensorActive: true, calibrated: true, neutral: true });
+  assert.equal(await controller.requestButton(12), false);
+  assert.equal(controller.setLocalEnabled(true), true);
+  assert.equal(await controller.requestButton(12), true);
+  assert.equal(events.at(-1).codigo, 12);
+  scheduled();
+  await tick();
+  assert.equal(events.at(-1).codigo, 0);
+  assert.equal(controller.armed, true);
+  assert.equal(await controller.requestButton(13), true);
+  assert.equal(events.at(-1).codigo, 13);
+  await controller.requestButton(0);
+  assert.equal(events.at(-1).codigo, 0);
+  assert.equal(controller.armed, false);
+});

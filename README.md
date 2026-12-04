@@ -62,6 +62,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-04.2: corrección de beta y gamma](docs/es04.2-orientacion.md)
 - [ES-04.3: diagnóstico y habilitación local de gestos](docs/es04.3-gestos.md)
 - [ES-04.4: direcciones y sacudidas](docs/es04.4-direcciones-sacudidas.md)
+- [ES-04.5: sacudidas verticales y controles auxiliares](docs/es04.5-sacudidas-verticales.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 
