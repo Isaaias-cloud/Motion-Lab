@@ -2,11 +2,13 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-05.3
+## Estado de ES-05.3.1
 
 La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
 La autenticación es obligatoria para entrar al panel principal. Después de un login válido, la aplicación comprueba automáticamente API, RDS, identidad, vehículos autorizados, catálogo y WSS. Los tokens permanecen en memoria y su renovación usa la expiración real entregada por el servidor. Simulación local continúa siendo el modo predeterminado y no escribe en RDS. Prueba remota sin carrito sigue requiriendo selección explícita y habilitación manual; no confirma movimiento físico.
+
+ES-05.3.1 corrige la pérdida de contexto de `setTimeout` nativo en navegador durante la programación de renovación JWT. La autenticación y las comprobaciones simuladas fueron verificadas en Chrome; no se modificaron backend, contratos, motores de movimiento ni transporte real.
 
 ## Ejecución local
 
@@ -96,6 +98,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-05.1: diagnóstico AWS, autenticación y WSS](docs/es05.1-aws-wss.md)
 - [ES-05.2: integración final REST/WSS sin dispositivo](docs/es05.2-integracion-final.md)
 - [ES-05.3: inicio de sesión y conectividad automática](docs/es05.3-login-conectividad.md)
+- [ES-05.3.1: corrección de Illegal invocation](docs/es05.3.1-illegal-invocation.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

@@ -9,8 +9,8 @@ export class Connectivity {
     this.api = api;
     this.log = log;
     this.onChange = onChange;
-    this.schedule = schedule;
-    this.cancelSchedule = cancelSchedule;
+    this.schedule = schedule === globalThis.setTimeout ? schedule.bind(globalThis) : schedule;
+    this.cancelSchedule = cancelSchedule === globalThis.clearTimeout ? cancelSchedule.bind(globalThis) : cancelSchedule;
     this.intervalMs = intervalMs;
     this.state = { api: 'UNVERIFIED', rds: 'UNVERIFIED', wss: 'UNVERIFIED' };
     this.inFlight = null;

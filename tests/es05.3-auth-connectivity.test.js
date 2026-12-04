@@ -19,6 +19,34 @@ test('el login conserva la sesión en memoria y programa la expiración dinámic
   assert.equal(Object.prototype.hasOwnProperty.call(session.tokens, 'password'), false);
 });
 
+test('el login conserva el contexto de setTimeout nativo del navegador', async () => {
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  let nativeCalls = 0; let clearCalls = 0;
+  function strictNativeSetTimeout() {
+    if (this !== globalThis) throw new TypeError('Illegal invocation');
+    nativeCalls += 1;
+    return 1;
+  }
+  function strictNativeClearTimeout() {
+    if (this !== globalThis) throw new TypeError('Illegal invocation');
+    clearCalls += 1;
+  }
+  globalThis.setTimeout = strictNativeSetTimeout;
+  globalThis.clearTimeout = strictNativeClearTimeout;
+  try {
+    const api = { async login() { return { access_token: 'access-test-value', refresh_token: 'refresh-test-value', expires_in: 240 }; }, async me() { return { id_usuario: 7 }; } };
+    const session = new AuthSession({ api });
+    await session.login('usuario@example.invalid', 'valor-solo-prueba');
+    assert.equal(nativeCalls, 1);
+    session.clear();
+    assert.equal(clearCalls, 1);
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});
+
 test('un login inválido no deja tokens ni acceso autenticado', async () => {
   const api = { async login() { throw new Error('Credenciales inválidas'); } };
   const session = new AuthSession({ api, schedule: () => 1, cancelSchedule: () => {} });
@@ -61,6 +89,34 @@ test('RDS permanece rojo si falla aunque API esté disponible, y el polling usa 
   assert.equal(scheduled[0].ms, 15000);
   assert.equal(healthCalls, 1);
   connectivity.stopPolling();
+});
+
+test('el polling conserva el contexto de setTimeout nativo al programar la siguiente comprobación', async () => {
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  let nativeCalls = 0; let clearCalls = 0;
+  function strictNativeSetTimeout() {
+    if (this !== globalThis) throw new TypeError('Illegal invocation');
+    nativeCalls += 1;
+    return 1;
+  }
+  function strictNativeClearTimeout() {
+    if (this !== globalThis) throw new TypeError('Illegal invocation');
+    clearCalls += 1;
+  }
+  globalThis.setTimeout = strictNativeSetTimeout;
+  globalThis.clearTimeout = strictNativeClearTimeout;
+  try {
+    const api = { async health() { return { status: 'ok' }; }, async healthDb() { return { status: 'ok', rds: 'connected' }; } };
+    const connectivity = new Connectivity({ api });
+    connectivity.startPolling({ immediate: false });
+    assert.equal(nativeCalls, 1);
+    connectivity.stopPolling();
+    assert.equal(clearCalls, 1);
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
 });
 
 test('los indicadores solo son verdes ante estados comprobados', () => {

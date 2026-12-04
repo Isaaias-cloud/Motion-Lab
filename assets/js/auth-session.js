@@ -1,6 +1,6 @@
 export class AuthSession {
   constructor({ api, onChange = () => {}, onExpired = () => {}, schedule = setTimeout, cancelSchedule = clearTimeout } = {}) {
-    this.api = api; this.onChange = onChange; this.onExpired = onExpired; this.schedule = schedule; this.cancelSchedule = cancelSchedule; this.tokens = null; this.profile = null; this.refreshing = null; this.timer = null; this.generation = 0;
+    this.api = api; this.onChange = onChange; this.onExpired = onExpired; this.schedule = schedule === globalThis.setTimeout ? schedule.bind(globalThis) : schedule; this.cancelSchedule = cancelSchedule === globalThis.clearTimeout ? cancelSchedule.bind(globalThis) : cancelSchedule; this.tokens = null; this.profile = null; this.refreshing = null; this.timer = null; this.generation = 0;
   }
   getAccessToken() { return this.tokens?.access_token ?? null; }
   isAuthenticated() { return Boolean(this.tokens?.access_token); }

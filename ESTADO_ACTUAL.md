@@ -1,7 +1,7 @@
-# Estado actual — ES-05.3
+# Estado actual — ES-05.3.1
 
 **Fecha:** 2026-12-04
-**Fase:** ES-05.3 preparada localmente; validación autenticada desde navegador pendiente de ejecución por el usuario
+**Fase:** ES-05.3.1 corregida localmente; validación autenticada simulada confirmada en Chrome
 **Modo:** login obligatorio; simulación local por defecto después de autenticarse
 **Hardware:** no conectado
 **Producción:** solo se intentaron GET públicos de diagnóstico; sin autenticación, escrituras ni WSS
@@ -29,6 +29,7 @@
 - API/RDS se supervisan cada 15 segundos sin comprobaciones simultáneas ni acumuladas; WSS conserva espera progresiva y evita sockets duplicados.
 - Los indicadores API, RDS y WSS son independientes: `Verificando` no es verde; verde requiere respuesta/conexión comprobada y rojo representa error, desconexión o falta de verificación.
 - La renovación de sesión usa `expires_in` o la expiración real del servidor; no se fija una vigencia de 900 ni 14400 segundos.
+- Se corrigió la invocación de temporizadores nativos almacenados como callbacks: `AuthSession`, `Connectivity`, `WsClient` y `CommandController` preservan el contexto global al usar `setTimeout`/`clearTimeout`.
 - La interfaz distingue API, RDS, WSS, identidad, catálogo, estado declarado del dispositivo, historial, último evento WSS y modo simulado.
 - SensorManager exige contexto seguro cuando el navegador lo reporta, solicita permisos desde interacción explícita y detiene estado/listeners correctamente.
 - `.nojekyll` y rutas relativas preparadas para un subdirectorio de GitHub Pages.
@@ -47,7 +48,7 @@
 - Corrección de la base CSS de orientación: beta y gamma invierten su sentido visual sin cambiar alpha.
 - Pruebas unitarias e integración aisladas.
 
-## Pendiente de ES-05.3
+## Pendiente de ES-05.3.1
 
 - Validación en teléfono Android/iOS real.
 - Nueva confirmación física de signos beta, gamma y alpha después de la corrección.
@@ -60,7 +61,7 @@
 - Validación física de AVANZAR/RETROCEDER, pala izquierda/derecha y sacudidas horizontal/vertical.
 - Validación física de sacudida vertical ascendente y descendente.
 - Validación física del cambio vertical/horizontal y de las asignaciones contextuales de gamma/beta.
-- Validación manual en navegador de la pantalla inicial, login válido/inválido, comprobación automática, polling, cambio de vehículo, reconexión WSS y cierre de sesión.
+- Validación manual desde la página publicada con credenciales del usuario; el harness local en Chrome ya confirmó login y verificaciones simuladas.
 
 ## No realizado
 
@@ -69,11 +70,13 @@
 - Acceso directo a RDS/AWS, cambios de CORS, Caddy, EC2, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-05.3
+## Verificación ES-05.3.1
 
-- Suite automatizada: 65 pruebas aprobadas; se conservaron las 60 previas y se agregaron regresiones de login obligatorio en memoria, expiración dinámica, polling API/RDS, estados independientes, selección automática de vehículo y WSS sin duplicados.
+- Suite automatizada: 70 pruebas aprobadas; se conservaron las 68 previas y se agregaron regresiones de contexto nativo para login/polling.
 - `npm run check`: aprobado.
 - `git diff --check`: aprobado.
+- Chrome local con respuestas simuladas: `auth: ok`, `API: AVAILABLE`, `RDS: CONNECTED`; el error reproducido desapareció.
+- Stack sanitizado previo: `TypeError: Illegal invocation` en `AuthSession.scheduleRefresh` durante `AuthSession.setTokens`, antes de `GET /auth/me`.
 - Teléfono Android/iOS real: el usuario reportó como aprobados los diez comandos 0,1,2,3,4,5,6,8,9,10; 12 y 13 no se activaron durante su prueba. Los modos ES-04.6 aún no se han validado físicamente.
 - Precisión absoluta/magnética: no garantizada por el navegador.
 - El usuario reportó DNS, `/health`, `/health/db`, login y WSS de producción correctos; Codex no repitió login, WSS ni POST de comando durante la implementación.
