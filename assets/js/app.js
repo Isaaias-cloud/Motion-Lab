@@ -21,7 +21,7 @@ const log = new EventLog();
 const writeLog = (level, message, details) => { const item = log.add(level, message, details); ui.log(item); };
 let catalog = simulatedCatalog(CONFIG.vehicleId);
 const adapter = new SimulationAdapter({ onEvent: (event) => { ui.text('#last-simulation-event', `${event.event} · SIMULADO`); writeLog('info', `Evento local: ${event.event}`, event); } });
-const controller = new CommandController({ catalog, adapter, enablement: 'latch', log, onState: (state) => updateController(state), onSafety: (reason) => { if (!remoteSafetyInProgress) void safetyShutdown(reason, { sendStop: true }); } });
+const controller = new CommandController({ catalog, adapter, enablement: 'latch', authorize: () => operationMode !== MODES.REMOTE_COMMANDS || remoteReadinessReasons().length === 0, log, onState: (state) => updateController(state), onSafety: (reason) => { if (!remoteSafetyInProgress) void safetyShutdown(reason, { sendStop: true }); } });
 const orientationEngine = new OrientationEngine();
 const modeEngine = new OrientationModeEngine();
 const shakeEngine = new ShakeEngine();
@@ -120,6 +120,7 @@ function handleRemoteTransportError(error) {
   void safetyShutdown('Fallo de transporte REST', { sendStop: false });
 }
 function handleWssEvent(event) {
+  controller.recordWssEvent(event);
   lastRemoteWssEvent = { ...event, receivedAt: Date.now() };
   const timestamp = event.timestamp ?? 'sin timestamp de servidor';
   ui.text('#last-wss', `${event.event} · vehículo ${event.id_vehiculo}`);
@@ -138,7 +139,7 @@ function handleWssState(state) {
   const wssStatus = connected ? 'CONNECTED' : state.state === 'connecting' ? 'VERIFYING' : state.state === 'blocked' ? 'UNVERIFIED' : 'ERROR';
   connectivity.set('wss', wssStatus, state.reason ?? (state.code ? `código ${state.code}` : ''));
   if (state.state === 'closed' && state.code === 1006) { ui.feedback('#remote-feedback', 'WSS cerrado con 1006; el cliente no puede atribuir una causa única.', 'warning'); writeLog('warn', 'WSS cerrado con código 1006; causa no concluyente'); }
-  if (operationMode === MODES.REMOTE_COMMANDS && !connected && !remoteSafetyInProgress) void safetyShutdown(`WSS no disponible: ${state.state}`, { sendStop: true });
+  if (operationMode === MODES.REMOTE_COMMANDS && !connected && !remoteSafetyInProgress) void safetyShutdown(`WSS no disponible: ${state.state}`, { sendStop: true, keepWss: true });
 }
 function remoteReadinessReasons() {
   const reasons = [];
@@ -152,7 +153,7 @@ function remoteReadinessReasons() {
   if (!calibration || !lastSample || lastSample.source !== 'real' || simulatorActive || !sensor.active) reasons.push('activa sensores reales y calibra neutral');
   return reasons;
 }
-async function safetyShutdown(reason, { sendStop = true } = {}) {
+async function safetyShutdown(reason, { sendStop = true, keepWss = false } = {}) {
   if (remoteSafetyInProgress) return false;
   remoteSafetyInProgress = true;
   try {
@@ -162,7 +163,7 @@ async function safetyShutdown(reason, { sendStop = true } = {}) {
       await controller.stop(`DETENER de seguridad: ${reason}`, true);
     }
     controller.setOrientationReady(false, reason);
-    observer.setEnabled(false);
+    if (!keepWss) observer.setEnabled(false);
     remoteAdapter.setEnabled(false);
     api.setCommandsEnabled(false);
     api.setRemoteEnabled(session.isAuthenticated());

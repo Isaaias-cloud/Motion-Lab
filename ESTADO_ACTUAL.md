@@ -1,7 +1,7 @@
-# Estado actual — ES-05.3.2
+# Estado actual — ES-05.3.3
 
 **Fecha:** 2026-12-04
-**Fase:** ES-05.3.2 corregida localmente; disponibilidad WSS simulada confirmada en Chrome
+**Fase:** ES-05.3.3 corregida localmente; deduplicación confirmada en pruebas y Chrome
 **Modo:** login obligatorio; simulación local por defecto después de autenticarse
 **Hardware:** no conectado
 **Producción:** solo se intentaron GET públicos de diagnóstico; sin autenticación, escrituras ni WSS
@@ -28,6 +28,10 @@
 - Después del login se comprueban automáticamente API, RDS, vehículos, catálogo y WSS; un único vehículo se selecciona automáticamente y varios comienzan con el primero autorizado.
 - API/RDS se supervisan cada 15 segundos sin comprobaciones simultáneas ni acumuladas; WSS conserva espera progresiva y evita sockets duplicados.
 - Los indicadores API, RDS y WSS son independientes: `Verificando` no es verde; verde requiere respuesta/conexión comprobada y rojo representa error, desconexión o falta de verificación.
+- `CommandController` concentra las solicitudes y separa candidato, gesto validado, comando lógico activo, último solicitado/aceptado, solicitud en vuelo, último evento WSS e incidente atendido.
+- Neutral estable inicial produce como máximo un `DETENER`; neutral sostenido no repite; una transición movimiento → neutral produce uno; una nueva activación deliberada tras neutral vuelve a permitirse.
+- Solo hay una solicitud de transporte en vuelo, sin cola ni reintento automático de resultado desconocido; `DETENER` conserva prioridad y los botones/pulsos usan la misma deduplicación.
+- Los eventos WSS se registran como observación y nunca originan REST. Una pérdida WSS invalida candidatos, deshabilita control una vez y conserva la reconexión sin rearme ni replay automático.
 - La renovación de sesión usa `expires_in` o la expiración real del servidor; no se fija una vigencia de 900 ni 14400 segundos.
 - Se corrigió la invocación de temporizadores nativos almacenados como callbacks: `AuthSession`, `Connectivity`, `WsClient` y `CommandController` preservan el contexto global al usar `setTimeout`/`clearTimeout`.
 - La autorización de prueba remota ya no exige un mensaje WSS recibido durante los últimos 30 segundos: exige sesión autenticada, estado WSS `CONNECTED`, socket abierto y correspondencia con el vehículo seleccionado.
@@ -50,7 +54,7 @@
 - Corrección de la base CSS de orientación: beta y gamma invierten su sentido visual sin cambiar alpha.
 - Pruebas unitarias e integración aisladas.
 
-## Pendiente de ES-05.3.2
+## Pendiente de ES-05.3.3
 
 - Validación en teléfono Android/iOS real.
 - Nueva confirmación física de signos beta, gamma y alpha después de la corrección.
@@ -65,6 +69,8 @@
 - Validación física del cambio vertical/horizontal y de las asignaciones contextuales de gamma/beta.
 - Validación manual desde la página publicada con credenciales del usuario; el harness local en Chrome ya confirmó login y verificaciones simuladas.
 - Confirmación del usuario desde el teléfono de que la prueba remota sin carrito puede habilitarse con WSS abierto y sin mensajes posteriores. Esta confirmación no se sustituye por la prueba local.
+- Confirmación del usuario desde la página publicada/Postman de exactamente un evento REST/WSS por cada transición deliberada, incluyendo neutral inicial, movimiento → neutral y una nueva activación posterior.
+- Confirmación del usuario de comportamiento ante una desconexión WSS real; la causa de la desconexión sigue sin determinarse.
 
 ## No realizado
 
@@ -73,11 +79,13 @@
 - Acceso directo a RDS/AWS, cambios de CORS, Caddy, EC2, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-05.3.2
+## Verificación ES-05.3.3
 
-- Suite automatizada: 73 pruebas aprobadas; se conservaron las 70 de ES-05.3.1 y se agregaron regresiones para disponibilidad WSS sin mensajes, coherencia de socket/vehículo e independencia del polling API/RDS.
+- Suite automatizada: 82 pruebas aprobadas; se conservaron las 73 previas y se agregaron regresiones para transiciones validadas, neutral sostenido, solicitud lenta, prioridad de DETENER, eventos WSS sin REST, botones/pulsos, incidentes y recuperación manual.
 - `npm run check`: aprobado.
 - `git diff --check`: aprobado.
+- Arnés local en Chrome con 60 muestras neutrales y respuesta simulada de 20 ms: antes de la corrección, 60 solicitudes/60 `DETENER`; después, 1 solicitud/1 `DETENER`, máximo 1 en vuelo.
+- Secuencia local `neutral → AVANZAR → neutral → AVANZAR → neutral`: `[0, 1, 0, 1, 0]`.
 - Chrome local con respuestas simuladas: `auth: ok`, `API: AVAILABLE`, `RDS: CONNECTED`; el error reproducido desapareció.
 - Harness local WSS en Chrome: `socket_open: true`, `authenticated: true`, `vehicle: 4`, `old_message_freshness_gate_would_block: true`, `new_open_auth_vehicle_gate_allows: true`, `device_required: false`; se recibió `estado_actual` sin convertirlo en prueba física.
 - Stack sanitizado previo: `TypeError: Illegal invocation` en `AuthSession.scheduleRefresh` durante `AuthSession.setTokens`, antes de `GET /auth/me`.
@@ -87,3 +95,4 @@
 - El backend local confirma que los comandos sin dispositivo se registran y se publican a clientes WSS con entrega falsa; no se reproducen automáticamente al reconectar el hardware.
 - No hay firmware definitivo disponible en los proyectos inspeccionados; la seguridad ante reconexión física no puede garantizarse desde el frontend.
 - Hardware y movimiento físico: no conectados ni verificados.
+- La corrección no se declara validada en producción ni físicamente hasta que el usuario confirme la prueba desde el teléfono/página publicada y Postman.

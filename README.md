@@ -2,7 +2,7 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-05.3.2
+## Estado de ES-05.3.3
 
 La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
@@ -11,6 +11,8 @@ La autenticación es obligatoria para entrar al panel principal. Después de un 
 ES-05.3.1 corrige la pérdida de contexto de `setTimeout` nativo en navegador durante la programación de renovación JWT. La autenticación y las comprobaciones simuladas fueron verificadas en Chrome; no se modificaron backend, contratos, motores de movimiento ni transporte real.
 
 ES-05.3.2 corrige el bloqueo interno de la prueba remota cuando el WSS autenticado permanece abierto sin mensajes recientes por ausencia de hardware. La autorización usa el socket abierto, la sesión vigente y el vehículo seleccionado, mientras que el estado físico del dispositivo continúa siendo una barrera separada. Esta corrección fue verificada con un harness local en Chrome; aún requiere confirmación del usuario desde la página publicada y el teléfono.
+
+ES-05.3.3 centraliza las solicitudes en `CommandController` y deduplica el despacho por transición de gesto validada. Neutral sostenido, eventos WSS y polling no generan tormentas de `DETENER`; solo se permite una solicitud de transporte en vuelo y el control remoto se deshabilita una sola vez ante un incidente. La corrección fue verificada con pruebas automatizadas y un arnés local en Chrome con respuesta REST lenta; aún requiere confirmación del usuario desde la página publicada y Postman.
 
 ## Ejecución local
 
@@ -49,7 +51,7 @@ La URL WSS autenticada se puede copiar desde **Copiar URL WSS autenticada**. Con
 2. Inicia sesión, verifica API/RDS, selecciona un vehículo autorizado y espera WSS conectado.
 3. Activa sensores reales, calibra neutral y confirma la casilla de dispositivo apagado.
 4. Cambia **Modalidad de operación** a **Prueba remota sin carrito** y pulsa **Habilitar control**.
-5. Cada gesto confirmado genera como máximo una solicitud REST serializada. La respuesta `HTTP 201` y el evento WSS `nuevo_movimiento` prueban registro/comunicación, no movimiento físico.
+5. Cada transición de gesto confirmada genera como máximo una solicitud REST serializada. Neutral sostenido no repite `DETENER`; la respuesta `HTTP 201` y el evento WSS `nuevo_movimiento` prueban registro/comunicación, no movimiento físico.
 6. Observa en Postman el mismo WSS y comprueba `REGISTRADO SIN DISPOSITIVO` cuando `entregado:false`.
 7. Pulsa **Cerrar prueba remota**. El sistema deshabilita gestos, registra DETENER, consulta el estado final y deja una advertencia si no puede confirmar el código 0.
 
@@ -102,6 +104,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-05.3: inicio de sesión y conectividad automática](docs/es05.3-login-conectividad.md)
 - [ES-05.3.1: corrección de Illegal invocation](docs/es05.3.1-illegal-invocation.md)
 - [ES-05.3.2: disponibilidad WSS para prueba remota](docs/es05.3.2-wss-remoto.md)
+- [ES-05.3.3: deduplicación de comandos por transición](docs/es05.3.3-deduplicacion-comandos.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

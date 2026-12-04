@@ -72,3 +72,11 @@ No se autoriza modificar backend, AWS, RDS, Caddy, CORS, firmware u otros proyec
 Se autoriza corregir dentro de este workspace la condición frontend que bloqueaba la prueba remota por ausencia de mensajes WSS recientes aunque el socket autenticado permaneciera abierto. La corrección no habilita por sí misma el transporte remoto, no realiza llamadas contra producción, no usa `device_token`, no conecta hardware y no cambia backend, AWS, RDS, Caddy, CORS, firmware ni otros proyectos.
 
 Continúan vigentes la autenticación, el vehículo seleccionado, el catálogo real, API/RDS, sensores reales, calibración, declaración de dispositivo apagado, bloqueo ante `device_connected`/`device_ready`, cierre WSS, DETENER prioritario, ausencia de rearme automático y `CONFIG.remoteCommandsEnabled: false` por defecto. La validación publicada y desde teléfono requiere confirmación del usuario.
+
+## ES-05.3.3 — Deduplicación local de comandos
+
+Se autoriza únicamente dentro de este workspace corregir la deduplicación frontend de solicitudes por transición de gesto validada, centralizar el despacho en `CommandController`, agregar pruebas con transportes simulados y actualizar documentación. Se permite un arnés local de navegador con respuestas artificialmente lentas para contar solicitudes.
+
+Esta fase no autoriza login real por Codex, `POST /vehiculos/{id_vehiculo}/comando`, ejecución contra producción, uso de `device_token`, conexión de hardware, cambios en backend/AWS/RDS/Caddy/CORS/firmware, publicación ni `git push`. WSS permanece observador; sus eventos no generan REST. `CONFIG.remoteCommandsEnabled: false` sigue siendo el valor predeterminado y las pruebas no contienen credenciales.
+
+La confirmación en teléfono, página publicada o Postman queda pendiente del usuario y no se sustituye por el arnés local.
