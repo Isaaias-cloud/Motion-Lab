@@ -66,3 +66,9 @@ Se autoriza dentro de este workspace simplificar la entrada mediante autenticaci
 La simulación local continúa siendo la modalidad predeterminada después de iniciar sesión. La conexión automática de servicios no habilita movimientos ni cambia `CONFIG.remoteCommandsEnabled: false`; la modalidad `Prueba remota sin carrito` y la habilitación manual del control permanecen explícitas.
 
 No se autoriza modificar backend, AWS, RDS, Caddy, CORS, firmware u otros proyectos; usar `device_token`; ejecutar comandos contra producción durante el desarrollo; ni hacer `git push`. Las pruebas automatizadas usan mocks y no conservan credenciales.
+
+## ES-05.3.2 — Corrección local de disponibilidad WSS
+
+Se autoriza corregir dentro de este workspace la condición frontend que bloqueaba la prueba remota por ausencia de mensajes WSS recientes aunque el socket autenticado permaneciera abierto. La corrección no habilita por sí misma el transporte remoto, no realiza llamadas contra producción, no usa `device_token`, no conecta hardware y no cambia backend, AWS, RDS, Caddy, CORS, firmware ni otros proyectos.
+
+Continúan vigentes la autenticación, el vehículo seleccionado, el catálogo real, API/RDS, sensores reales, calibración, declaración de dispositivo apagado, bloqueo ante `device_connected`/`device_ready`, cierre WSS, DETENER prioritario, ausencia de rearme automático y `CONFIG.remoteCommandsEnabled: false` por defecto. La validación publicada y desde teléfono requiere confirmación del usuario.

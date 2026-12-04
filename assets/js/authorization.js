@@ -13,3 +13,7 @@ export function selectInitialVehicle(vehicles, preferredId = null) {
   if (preferredId !== null) return list.find((vehicle) => Number(vehicle.id_vehiculo) === Number(preferredId)) ?? list[0] ?? null;
   return list[0] ?? null;
 }
+
+export function isWssReadyForRemote({ authenticated = false, wssState = 'UNVERIFIED', socketOpen = false, selectedVehicleId = null, socketVehicleId = null } = {}) {
+  return Boolean(authenticated && wssState === 'CONNECTED' && socketOpen && Number(selectedVehicleId) === Number(socketVehicleId));
+}

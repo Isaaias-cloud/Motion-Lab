@@ -1,7 +1,7 @@
-# Estado actual — ES-05.3.1
+# Estado actual — ES-05.3.2
 
 **Fecha:** 2026-12-04
-**Fase:** ES-05.3.1 corregida localmente; validación autenticada simulada confirmada en Chrome
+**Fase:** ES-05.3.2 corregida localmente; disponibilidad WSS simulada confirmada en Chrome
 **Modo:** login obligatorio; simulación local por defecto después de autenticarse
 **Hardware:** no conectado
 **Producción:** solo se intentaron GET públicos de diagnóstico; sin autenticación, escrituras ni WSS
@@ -30,6 +30,8 @@
 - Los indicadores API, RDS y WSS son independientes: `Verificando` no es verde; verde requiere respuesta/conexión comprobada y rojo representa error, desconexión o falta de verificación.
 - La renovación de sesión usa `expires_in` o la expiración real del servidor; no se fija una vigencia de 900 ni 14400 segundos.
 - Se corrigió la invocación de temporizadores nativos almacenados como callbacks: `AuthSession`, `Connectivity`, `WsClient` y `CommandController` preservan el contexto global al usar `setTimeout`/`clearTimeout`.
+- La autorización de prueba remota ya no exige un mensaje WSS recibido durante los últimos 30 segundos: exige sesión autenticada, estado WSS `CONNECTED`, socket abierto y correspondencia con el vehículo seleccionado.
+- `estado_actual`, el silencio del WSS y las comprobaciones periódicas de API/RDS se mantienen separados del estado físico del dispositivo; no se exige `device_ready`, ACK ni telemetría para una prueba sin carrito.
 - La interfaz distingue API, RDS, WSS, identidad, catálogo, estado declarado del dispositivo, historial, último evento WSS y modo simulado.
 - SensorManager exige contexto seguro cuando el navegador lo reporta, solicita permisos desde interacción explícita y detiene estado/listeners correctamente.
 - `.nojekyll` y rutas relativas preparadas para un subdirectorio de GitHub Pages.
@@ -48,7 +50,7 @@
 - Corrección de la base CSS de orientación: beta y gamma invierten su sentido visual sin cambiar alpha.
 - Pruebas unitarias e integración aisladas.
 
-## Pendiente de ES-05.3.1
+## Pendiente de ES-05.3.2
 
 - Validación en teléfono Android/iOS real.
 - Nueva confirmación física de signos beta, gamma y alpha después de la corrección.
@@ -62,6 +64,7 @@
 - Validación física de sacudida vertical ascendente y descendente.
 - Validación física del cambio vertical/horizontal y de las asignaciones contextuales de gamma/beta.
 - Validación manual desde la página publicada con credenciales del usuario; el harness local en Chrome ya confirmó login y verificaciones simuladas.
+- Confirmación del usuario desde el teléfono de que la prueba remota sin carrito puede habilitarse con WSS abierto y sin mensajes posteriores. Esta confirmación no se sustituye por la prueba local.
 
 ## No realizado
 
@@ -70,16 +73,17 @@
 - Acceso directo a RDS/AWS, cambios de CORS, Caddy, EC2, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-05.3.1
+## Verificación ES-05.3.2
 
-- Suite automatizada: 70 pruebas aprobadas; se conservaron las 68 previas y se agregaron regresiones de contexto nativo para login/polling.
+- Suite automatizada: 73 pruebas aprobadas; se conservaron las 70 de ES-05.3.1 y se agregaron regresiones para disponibilidad WSS sin mensajes, coherencia de socket/vehículo e independencia del polling API/RDS.
 - `npm run check`: aprobado.
 - `git diff --check`: aprobado.
 - Chrome local con respuestas simuladas: `auth: ok`, `API: AVAILABLE`, `RDS: CONNECTED`; el error reproducido desapareció.
+- Harness local WSS en Chrome: `socket_open: true`, `authenticated: true`, `vehicle: 4`, `old_message_freshness_gate_would_block: true`, `new_open_auth_vehicle_gate_allows: true`, `device_required: false`; se recibió `estado_actual` sin convertirlo en prueba física.
 - Stack sanitizado previo: `TypeError: Illegal invocation` en `AuthSession.scheduleRefresh` durante `AuthSession.setTokens`, antes de `GET /auth/me`.
 - Teléfono Android/iOS real: el usuario reportó como aprobados los diez comandos 0,1,2,3,4,5,6,8,9,10; 12 y 13 no se activaron durante su prueba. Los modos ES-04.6 aún no se han validado físicamente.
 - Precisión absoluta/magnética: no garantizada por el navegador.
-- El usuario reportó DNS, `/health`, `/health/db`, login y WSS de producción correctos; Codex no repitió login, WSS ni POST de comando durante la implementación.
+- El usuario reportó DNS, `/health`, `/health/db`, login y WSS de producción correctos; Codex no repitió login, WSS ni POST de comando durante la implementación ES-05.3.2.
 - El backend local confirma que los comandos sin dispositivo se registran y se publican a clientes WSS con entrega falsa; no se reproducen automáticamente al reconectar el hardware.
 - No hay firmware definitivo disponible en los proyectos inspeccionados; la seguridad ante reconexión física no puede garantizarse desde el frontend.
 - Hardware y movimiento físico: no conectados ni verificados.

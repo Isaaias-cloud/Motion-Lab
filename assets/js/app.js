@@ -14,7 +14,7 @@ import { ApiClient, RemoteCommandAdapter } from './api-client.js';
 import { AuthSession } from './auth-session.js';
 import { Connectivity, serviceIndicatorTone } from './connectivity.js';
 import { WsClient } from './ws-client.js';
-import { selectInitialVehicle } from './authorization.js';
+import { isWssReadyForRemote, selectInitialVehicle } from './authorization.js';
 
 const ui = new MotionUI(document);
 const log = new EventLog();
@@ -44,7 +44,6 @@ let deviceDeclaredDisconnected = false;
 let remoteResourcesReady = false;
 let remoteRequest = null;
 let lastRemoteWssEvent = null;
-let wssLastSeenAt = 0;
 let remoteSafetyInProgress = false;
 let vehicleLoadGeneration = 0;
 let vehicleLoadAbort = null;
@@ -121,7 +120,6 @@ function handleRemoteTransportError(error) {
   void safetyShutdown('Fallo de transporte REST', { sendStop: false });
 }
 function handleWssEvent(event) {
-  wssLastSeenAt = Date.now();
   lastRemoteWssEvent = { ...event, receivedAt: Date.now() };
   const timestamp = event.timestamp ?? 'sin timestamp de servidor';
   ui.text('#last-wss', `${event.event} · vehículo ${event.id_vehiculo}`);
@@ -137,7 +135,6 @@ function handleWssEvent(event) {
 }
 function handleWssState(state) {
   const connected = state.state === 'online';
-  if (connected) wssLastSeenAt = Date.now(); else wssLastSeenAt = 0;
   const wssStatus = connected ? 'CONNECTED' : state.state === 'connecting' ? 'VERIFYING' : state.state === 'blocked' ? 'UNVERIFIED' : 'ERROR';
   connectivity.set('wss', wssStatus, state.reason ?? (state.code ? `código ${state.code}` : ''));
   if (state.state === 'closed' && state.code === 1006) { ui.feedback('#remote-feedback', 'WSS cerrado con 1006; el cliente no puede atribuir una causa única.', 'warning'); writeLog('warn', 'WSS cerrado con código 1006; causa no concluyente'); }
@@ -148,8 +145,8 @@ function remoteReadinessReasons() {
   if (!session.isAuthenticated()) reasons.push('inicia sesión');
   if (!remoteResourcesReady || catalog.simulated) reasons.push('carga el catálogo real');
   if (connectivity.state.api !== 'AVAILABLE') reasons.push('verifica API');
-  if (connectivity.state.wss !== 'CONNECTED') reasons.push('espera WSS conectado');
-  if (!wssLastSeenAt || Date.now() - wssLastSeenAt > 30000) reasons.push('WSS desconocido o desactualizado');
+  const selectedVehicleId = Number(document.querySelector('#vehicle-select')?.value);
+  if (!isWssReadyForRemote({ authenticated: session.isAuthenticated(), wssState: connectivity.state.wss, socketOpen: observer.isOpen(), selectedVehicleId, socketVehicleId: observer.vehicleId })) reasons.push('espera WSS conectado para el vehículo seleccionado');
   if (deviceStatus === 'CONNECTED' || deviceStatus === 'READY') reasons.push('desconecta el dispositivo');
   if (!deviceDeclaredDisconnected) reasons.push('confirma que el dispositivo está apagado y desconectado');
   if (!calibration || !lastSample || lastSample.source !== 'real' || simulatorActive || !sensor.active) reasons.push('activa sensores reales y calibra neutral');

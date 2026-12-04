@@ -2,13 +2,15 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-05.3.1
+## Estado de ES-05.3.2
 
 La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
 La autenticación es obligatoria para entrar al panel principal. Después de un login válido, la aplicación comprueba automáticamente API, RDS, identidad, vehículos autorizados, catálogo y WSS. Los tokens permanecen en memoria y su renovación usa la expiración real entregada por el servidor. Simulación local continúa siendo el modo predeterminado y no escribe en RDS. Prueba remota sin carrito sigue requiriendo selección explícita y habilitación manual; no confirma movimiento físico.
 
 ES-05.3.1 corrige la pérdida de contexto de `setTimeout` nativo en navegador durante la programación de renovación JWT. La autenticación y las comprobaciones simuladas fueron verificadas en Chrome; no se modificaron backend, contratos, motores de movimiento ni transporte real.
+
+ES-05.3.2 corrige el bloqueo interno de la prueba remota cuando el WSS autenticado permanece abierto sin mensajes recientes por ausencia de hardware. La autorización usa el socket abierto, la sesión vigente y el vehículo seleccionado, mientras que el estado físico del dispositivo continúa siendo una barrera separada. Esta corrección fue verificada con un harness local en Chrome; aún requiere confirmación del usuario desde la página publicada y el teléfono.
 
 ## Ejecución local
 
@@ -99,6 +101,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-05.2: integración final REST/WSS sin dispositivo](docs/es05.2-integracion-final.md)
 - [ES-05.3: inicio de sesión y conectividad automática](docs/es05.3-login-conectividad.md)
 - [ES-05.3.1: corrección de Illegal invocation](docs/es05.3.1-illegal-invocation.md)
+- [ES-05.3.2: disponibilidad WSS para prueba remota](docs/es05.3.2-wss-remoto.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AuthSession } from '../assets/js/auth-session.js';
 import { Connectivity, serviceIndicatorTone } from '../assets/js/connectivity.js';
-import { selectInitialVehicle } from '../assets/js/authorization.js';
+import { isWssReadyForRemote, selectInitialVehicle } from '../assets/js/authorization.js';
 import { WsClient } from '../assets/js/ws-client.js';
 
 test('el login conserva la sesión en memoria y programa la expiración dinámica del servidor', async () => {
@@ -75,6 +75,17 @@ test('la comprobación automática separa API y RDS y evita solicitudes simultá
   assert.equal(changes.some((state) => state.api === 'AVAILABLE' && state.rds === 'CONNECTED'), true);
 });
 
+test('el polling de API/RDS no invalida un WSS abierto durante silencio de mensajes', async () => {
+  const api = {
+    async health() { return { status: 'ok' }; },
+    async healthDb() { return { status: 'ok', rds: 'connected' }; },
+  };
+  const connectivity = new Connectivity({ api });
+  connectivity.set('wss', 'CONNECTED');
+  await connectivity.check({ allowRemote: true });
+  assert.equal(connectivity.state.wss, 'CONNECTED');
+});
+
 test('RDS permanece rojo si falla aunque API esté disponible, y el polling usa 15 segundos', async () => {
   const scheduled = []; let healthCalls = 0;
   const api = {
@@ -133,6 +144,13 @@ test('selecciona automáticamente el primer vehículo autorizado sin inventar un
   assert.equal(selectInitialVehicle([]), null);
 });
 
+test('la autorización WSS coincide con el indicador conectado y no exige mensajes recientes', () => {
+  assert.equal(isWssReadyForRemote({ authenticated: true, wssState: 'CONNECTED', socketOpen: true, selectedVehicleId: 4, socketVehicleId: 4 }), true);
+  assert.equal(isWssReadyForRemote({ authenticated: true, wssState: 'CONNECTED', socketOpen: false, selectedVehicleId: 4, socketVehicleId: 4 }), false);
+  assert.equal(isWssReadyForRemote({ authenticated: true, wssState: 'CONNECTED', socketOpen: true, selectedVehicleId: 4, socketVehicleId: 5 }), false);
+  assert.equal(isWssReadyForRemote({ authenticated: true, wssState: 'ERROR', socketOpen: true, selectedVehicleId: 4, socketVehicleId: 4 }), false);
+});
+
 test('autenticar y conectar servicios no despacha movimientos automáticamente', async () => {
   let commandCalls = 0;
   const api = {
@@ -153,7 +171,7 @@ class FakeWebSocket {
   static instances = [];
   constructor(url) { this.url = url; this.readyState = 0; this.listeners = new Map(); FakeWebSocket.instances.push(this); }
   addEventListener(name, listener) { this.listeners.set(name, listener); }
-  emit(name, value = {}) { this.listeners.get(name)?.(value); }
+  emit(name, value = {}) { if (name === 'open') this.readyState = 1; if (name === 'close') this.readyState = 3; this.listeners.get(name)?.(value); }
   close() { this.readyState = 3; }
 }
 
@@ -166,6 +184,7 @@ test('WSS conecta sin dispositivo físico y evita conexiones duplicadas', () => 
   assert.equal(FakeWebSocket.instances.length, 1);
   FakeWebSocket.instances[0].emit('open');
   assert.equal(states.at(-1).state, 'online');
+  assert.equal(ws.isOpen(), true);
   assert.equal(ws.setVehicle(5), 5);
   assert.equal(FakeWebSocket.instances.length, 2);
   assert.match(FakeWebSocket.instances[1].url, /\/ws\/vehiculo\/5\?token=access-test-value$/);
