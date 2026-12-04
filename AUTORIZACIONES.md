@@ -28,6 +28,10 @@ El ajuste de direcciones de beta/alpha, la conservación de gamma, la sacudida h
 
 La corrección local de sacudidas verticales, el diagnóstico persistente y los botones auxiliares 12/13 son cambios autorizados dentro del workspace. No habilitan login, WSS, REST de comandos, hardware ni publicación.
 
+## ES-04.6 preparada localmente
+
+La máquina local de modos VERTICAL/HORIZONTAL, sus calibraciones relativas y sus pruebas son cambios autorizados dentro del workspace. No habilitan login, WSS, REST de comandos, hardware ni publicación.
+
 ## Bloqueos vigentes
 
 - REST de escritura real: bloqueado por `CONFIG.remoteCommandsEnabled: false`.

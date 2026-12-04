@@ -40,14 +40,14 @@ test('recorre sensor → calibración → candidato → gesto confirmado → sim
     target.emit('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } });
     const sample = samples.at(-1); const relative = relativeOrientation(sample.orientation, calibration); const result = orientation.update(relative, sample.at);
     const shakeResult = shake.update(sample.vertical, sample.at);
-    if (result.candidateCode === 1 && !result.stable) candidateSeen = true;
-    if (result.stable && result.code === 1 && !shakeResult.busy) { confirmed = result; controller.onInterpretation(result); }
+    if (result.candidateCode === 13 && !result.stable) candidateSeen = true;
+    if (result.stable && result.code === 13 && !shakeResult.busy) { confirmed = result; controller.onInterpretation(result); }
   }
   await tick();
   assert.equal(candidateSeen, true);
-  assert.equal(confirmed.code, 1);
-  assert.equal(events.some((event) => event.codigo === 1 && event.simulated === true && event.origen === 'SIMULADO'), true);
-  assert.match(states.at(-1).reason, /simulado|AVANZAR/i);
+  assert.equal(confirmed.code, 13);
+  assert.equal(events.some((event) => event.codigo === 13 && event.simulated === true && event.origen === 'SIMULADO'), true);
+  assert.match(states.at(-1).reason, /simulado|MIRAR_ABAJO/i);
   sensor.stop();
 });
 
@@ -129,4 +129,23 @@ test('usa botones manuales 12 y 13 con el mismo controlador y pulso temporizado'
   await controller.requestButton(0);
   assert.equal(events.at(-1).codigo, 0);
   assert.equal(controller.armed, false);
+});
+
+test('cancela comandos y bloquea herencia durante una transición de modo', async () => {
+  const events = []; const states = [];
+  const controller = new CommandController({ catalog: simulatedCatalog(1), adapter: new SimulationAdapter({ onEvent: (event) => events.push(event) }), enablement: 'latch', onState: (state) => states.push(state) });
+  controller.setContext({ sensorActive: true, calibrated: true, neutral: true });
+  assert.equal(controller.setLocalEnabled(true), true);
+  assert.equal(await controller.dispatch(1), true);
+  assert.equal(controller.setOrientationReady(false, 'Transición a horizontal'), false);
+  await tick();
+  assert.equal(events.at(-1).codigo, 0);
+  assert.equal(controller.active, null);
+  assert.equal(await controller.dispatch(3), false);
+  assert.match(states.at(-1).reason, /orientación|horizontal/i);
+  controller.setOrientationReady(true, 'Modo horizontal listo');
+  controller.setContext({ sensorActive: true, calibrated: true, neutral: true });
+  assert.equal(await controller.dispatch(3), true);
+  assert.equal(events.at(-1).codigo, 3);
+  await controller.stop('DETENER manual', true);
 });

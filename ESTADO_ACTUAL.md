@@ -1,7 +1,7 @@
-# Estado actual — ES-04.5
+# Estado actual — ES-04.6
 
 **Fecha:** 2026-12-03
-**Fase:** ES-04.5 preparada localmente; validación física de sacudidas verticales pendiente
+**Fase:** ES-04.6 preparada localmente; validación física de modos pendiente
 **Modo:** simulación local; transporte remoto bloqueado
 **Hardware:** no conectado
 **Producción:** no utilizada
@@ -30,10 +30,13 @@
 - Feedback de candidato, dirección, aceleración horizontal/vertical, confirmación, motivo y bloqueo.
 - Diagnóstico persistente de la última sacudida vertical con máximos, duración, umbral, resultado, motivo, comando aceptado y hora.
 - Botones manuales `MIRAR_ARRIBA` y `MIRAR_ABAJO` integrados al mismo catálogo/controlador y pulso local temporizado con retorno a DETENER.
+- Máquina pura de modos VERTICAL/TRANSICION/HORIZONTAL/ORIENTACION_NO_VALIDA, con estabilidad, histéresis y referencias independientes.
+- En transición se cancela el comando activo, se prioriza STOP, se invalidan candidatos y se exige neutral antes de aceptar gestos del modo nuevo.
+- Guía de movimientos e indicadores de modo y calibración actualizados en la interfaz.
 - Corrección de la base CSS de orientación: beta y gamma invierten su sentido visual sin cambiar alpha.
 - Pruebas unitarias e integración aisladas.
 
-## Pendiente de ES-04.5
+## Pendiente de ES-04.6
 
 - Validación en teléfono Android/iOS real.
 - Nueva confirmación física de signos beta, gamma y alpha después de la corrección.
@@ -44,6 +47,7 @@
 - Confirmación desde el teléfono de la secuencia activar sensores → calibrar → habilitar → gesto sin mantener pulsado → deshabilitar.
 - Validación física de AVANZAR/RETROCEDER, pala izquierda/derecha y sacudidas horizontal/vertical.
 - Validación física de sacudida vertical ascendente y descendente.
+- Validación física del cambio vertical/horizontal y de las asignaciones contextuales de gamma/beta.
 
 ## No realizado
 
@@ -52,11 +56,11 @@
 - RDS, AWS, CORS, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-04.5
+## Verificación ES-04.6
 
-- Suite automatizada: 44 pruebas aprobadas después de las correcciones locales.
+- Suite automatizada: 49 pruebas aprobadas después de las correcciones locales.
 - `npm run check`: aprobado.
-- Teléfono Android/iOS real: el usuario reportó como aprobados los diez comandos 0,1,2,3,4,5,6,8,9,10; 12 y 13 no se activaron durante su prueba. La corrección ES-04.5 aún no se ha validado físicamente.
+- Teléfono Android/iOS real: el usuario reportó como aprobados los diez comandos 0,1,2,3,4,5,6,8,9,10; 12 y 13 no se activaron durante su prueba. Los modos ES-04.6 aún no se han validado físicamente.
 - Precisión absoluta/magnética: no garantizada por el navegador.
 - WSS de producción: no probado; únicamente se probó el adaptador con WebSocket falso.
 - Hardware y movimiento físico: no conectados ni verificados.

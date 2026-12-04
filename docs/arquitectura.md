@@ -5,7 +5,7 @@ SensorManager / simulador
         ↓ muestras normalizadas
 calibration + geometry
         ↓ orientación relativa / vertical mundial
-orientation-engine + shake-engine
+orientation-mode-engine + orientation-engine + shake-engine
         ↓ interpretación determinista
 CommandController
         ├── SimulationAdapter (activo)
@@ -24,6 +24,7 @@ El controlador aplica una única generación de operación, un único comando ac
 - `geometry.js`: ángulos, matrices, transformación a mundo y vertical.
 - `calibration.js`: neutral estable y diferencias relativas.
 - `orientation-engine.js`: beta/gamma/alpha con zona muerta, histéresis y estabilidad.
+- `orientation-mode-engine.js`: VERTICAL/TRANSICION/HORIZONTAL/ORIENTACION_NO_VALIDA, estabilidad, histéresis y referencias independientes.
 - `shake-engine.js`: ciclos de aceleración/frenado/bloqueo vertical y alternancia horizontal, sin DOM ni red.
 - `command-controller.js`: arbitraje y seguridad; separa reconocimiento de gestos de la habilitación local, conserva el modo de botón mantenido para una integración física futura y temporiza pulsos manuales locales.
 - `api-client.js`, `auth-session.js`, `ws-client.js`: contratos futuros, con escritura remota bloqueada.

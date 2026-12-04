@@ -6,13 +6,13 @@ function stable(engine, relative, start = 0) { engine.update(relative, start); r
 
 test('reconoce inclinación y rotación después de estabilidad', () => {
   const engine = new OrientationEngine();
-  assert.equal(stable(engine, { alpha: 0, beta: -20, gamma: 0, ambiguous: false }).code, 1);
+  assert.equal(stable(engine, { alpha: 0, beta: -20, gamma: 0, ambiguous: false }).code, 13);
   engine.reset();
   assert.equal(stable(engine, { alpha: 0, beta: 0, gamma: -20, ambiguous: false }).code, 2);
   engine.reset();
   assert.equal(stable(engine, { alpha: 25, beta: 0, gamma: 0, ambiguous: false }).code, 9);
   engine.reset();
-  assert.equal(stable(engine, { alpha: 0, beta: 20, gamma: 0, ambiguous: false }).code, 3);
+  assert.equal(stable(engine, { alpha: 0, beta: 20, gamma: 0, ambiguous: false }).code, 12);
   engine.reset();
   assert.equal(stable(engine, { alpha: 0, beta: 0, gamma: 20, ambiguous: false }).code, 4);
   engine.reset();

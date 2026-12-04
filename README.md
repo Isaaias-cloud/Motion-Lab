@@ -2,9 +2,9 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-04.4
+## Estado de ES-04.6
 
-La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.4 ajusta las direcciones de beta/alpha y añade sacudida horizontal simulada para ruido.
+La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
 El transporte REST/WSS real está preparado mediante adaptadores y flags independientes, pero continúa bloqueado. No se realizan login real, conexiones WSS, comandos, escrituras de producción ni conexiones de hardware.
 
@@ -32,20 +32,24 @@ El simulador modifica alpha, beta, gamma y aceleración vertical; también ofrec
 
 ## Gestos
 
-| Gesto | Código | Comando |
-|---|---:|---|
-| Neutral / conflicto | 0 | DETENER |
-| Beta hacia adelante | 1 | AVANZAR |
-| Gamma hacia izquierda | 2 | GIRAR_IZQUIERDA |
-| Beta hacia atrás | 3 | RETROCEDER |
-| Gamma hacia derecha | 4 | GIRAR_DERECHA |
-| Botón | 5 | ACTIVAR_RUIDO |
-| Botón | 6 | VELOCIDAD |
-| Botón | 8 | LUZ |
-| Alpha hacia izquierda | 9 | GIRAR_PALA_IZQUIERDA |
-| Alpha hacia derecha | 10 | GIRAR_PALA_DERECHA |
-| Sacudida vertical ascendente | 12 | MIRAR_ARRIBA |
-| Sacudida vertical descendente | 13 | MIRAR_ABAJO |
+| Modo | Gesto / condición | Código | Comando |
+|---|---|---:|---|
+| Cualquier modo | Neutral / conflicto | 0 | DETENER |
+| VERTICAL | Beta positiva | 12 | MIRAR_ARRIBA |
+| VERTICAL | Beta negativa | 13 | MIRAR_ABAJO |
+| VERTICAL | Gamma negativa | 2 | GIRAR_IZQUIERDA |
+| VERTICAL | Gamma positiva | 4 | GIRAR_DERECHA |
+| VERTICAL | Alpha positiva | 9 | GIRAR_PALA_IZQUIERDA |
+| VERTICAL | Alpha negativa | 10 | GIRAR_PALA_DERECHA |
+| HORIZONTAL | Gamma > −25° | 1 | AVANZAR |
+| HORIZONTAL | Gamma < −40° | 3 | RETROCEDER |
+| HORIZONTAL | Beta negativa | 2 | GIRAR_IZQUIERDA |
+| HORIZONTAL | Beta positiva | 4 | GIRAR_DERECHA |
+| Cualquier modo | Botón | 5 | ACTIVAR_RUIDO |
+| Cualquier modo | Botón | 6 | VELOCIDAD |
+| Cualquier modo | Botón | 8 | LUZ |
+| Cualquier modo | Sacudida vertical ascendente | 12 | MIRAR_ARRIBA |
+| Cualquier modo | Sacudida vertical descendente | 13 | MIRAR_ABAJO |
 
 El código 7 queda reservado. El código 11 no se envía remotamente; cualquier representación local debe conservar la etiqueta `SIMULADO`.
 
@@ -63,6 +67,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-04.3: diagnóstico y habilitación local de gestos](docs/es04.3-gestos.md)
 - [ES-04.4: direcciones y sacudidas](docs/es04.4-direcciones-sacudidas.md)
 - [ES-04.5: sacudidas verticales y controles auxiliares](docs/es04.5-sacudidas-verticales.md)
+- [ES-04.6: modos de orientación](docs/es04.6-modos-orientacion.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

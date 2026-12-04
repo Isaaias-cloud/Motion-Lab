@@ -3,6 +3,7 @@ import { EventLog } from './event-log.js';
 import { SensorManager } from './sensor-manager.js';
 import { neutralStats, relativeOrientation } from './calibration.js';
 import { OrientationEngine } from './orientation-engine.js';
+import { ORIENTATION_MODES, OrientationModeEngine } from './orientation-mode-engine.js';
 import { ShakeEngine } from './shake-engine.js';
 import { simulatedCatalog } from './command-catalog.js';
 import { SimulationAdapter } from './simulation-adapter.js';
@@ -21,6 +22,7 @@ const catalog = simulatedCatalog(CONFIG.vehicleId);
 const adapter = new SimulationAdapter({ onEvent: (event) => { ui.text('#last-wss', `${event.event} · SIMULADO`); writeLog('info', `Evento local: ${event.event}`, event); } });
 const controller = new CommandController({ catalog, adapter, enablement: 'latch', log, onState: (state) => updateController(state) });
 const orientationEngine = new OrientationEngine();
+const modeEngine = new OrientationModeEngine();
 const shakeEngine = new ShakeEngine();
 const api = new ApiClient({ allowRemote: false, getAccessToken: () => null, log });
 const session = new AuthSession({ api, onChange: () => {} });
@@ -40,6 +42,19 @@ function shakeDiagnosticText(diagnostic) {
   if (!diagnostic) return `Última sacudida vertical: sin registro · último comando ${lastAcceptedCommand}`;
   const recognizedAt = diagnostic.recognizedAt ? new Date(diagnostic.recognizedAt).toLocaleTimeString() : 'en curso';
   return `Última vertical: +${fmt(diagnostic.verticalPositiveMax)} / ${fmt(diagnostic.verticalNegativeMin)} m/s² · ${fmt(diagnostic.durationMs, 0)} ms · umbral ${fmt(diagnostic.thresholdMps2)} · ${diagnostic.direction ?? '—'} · ${diagnostic.result} · ${diagnostic.reason} · comando ${lastAcceptedCommand} · ${recognizedAt}`;
+}
+function updateModeUI(modeState) {
+  const state = modeState?.state ?? ORIENTATION_MODES.INVALID;
+  const modeLabel = state === ORIENTATION_MODES.TRANSITION ? 'TRANSICIÓN' : state;
+  ui.text('#orientation-mode', modeLabel);
+  ui.text('#orientation-mode-detail', modeState?.reason ?? 'Orientación no válida');
+  ui.text('#mode-calibration', `Vertical: ${modeState?.verticalCalibrated ? 'lista' : 'pendiente'} · Horizontal: ${modeState?.horizontalCalibrated ? 'lista' : 'pendiente'}`);
+  const guide = state === ORIENTATION_MODES.HORIZONTAL
+    ? 'Horizontal: gamma > −25° AVANZAR · gamma < −40° RETROCEDER · beta − GIRAR_IZQUIERDA / beta + GIRAR_DERECHA.'
+    : state === ORIENTATION_MODES.VERTICAL
+      ? 'Vertical: beta − MIRAR_ABAJO · beta + MIRAR_ARRIBA · gamma gira · alpha controla la pala.'
+      : 'Coloca el teléfono en la posición estable indicada y espera la confirmación de transición.';
+  ui.text('#orientation-guide', guide);
 }
 function updateController(state) {
   const labels = { [STATES.DISARMED]: 'DESARMADO', [STATES.CALIBRATING]: 'CALIBRANDO', [STATES.ARMED]: 'HABILITADO', [STATES.CONFIRMING]: 'ESPERANDO GESTO', [STATES.EXECUTING]: 'EJECUTANDO LOCAL', [STATES.STOPPING]: 'DETENIENDO', [STATES.FAILED]: 'BLOQUEADO' };
@@ -70,7 +85,22 @@ function processSample(sample) {
     if (calibration) {
       const relative = relativeOrientation(sample.orientation, calibration);
       if (relative?.ambiguous) { calibration = null; orientationEngine.reset(); controller.critical(relative.reason); ui.text('#calibration-state', 'Invalidada'); writeLog('warn', relative.reason); return; }
-      const orientation = orientationEngine.update(relative, sample.at);
+      const modeState = modeEngine.update({ relative, sample: sample.orientation }, sample.at);
+      updateModeUI(modeState);
+      if (modeState.state === ORIENTATION_MODES.TRANSITION || modeState.state === ORIENTATION_MODES.INVALID || !modeState.ready) {
+        orientationEngine.reset(); shakeEngine.reset(modeState.reason);
+        controller.setOrientationReady(false, modeState.reason);
+        ui.text('#gesture-candidate', modeState.state === ORIENTATION_MODES.TRANSITION ? 'TRANSICIÓN' : 'DETENER');
+        ui.text('#gesture-stability', `${modeState.reason} · ${Math.round(modeState.stabilityMs)} ms`);
+        ui.text('#gesture-name', 'DETENER');
+        ui.text('#gesture-reason', 'Comandos bloqueados hasta confirmar modo y neutral');
+        controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: true, neutral: false });
+        ui.text('#neutral-state', 'No confirmado');
+        return;
+      }
+      controller.setOrientationReady(true, modeState.reason);
+      orientationEngine.setMode(modeState.mode);
+      const orientation = orientationEngine.update(modeState.modeRelative ?? relative, sample.at, { mode: modeState.mode, sample: sample.orientation });
       const shake = shakeEngine.update(sample.vertical, sample.at);
       latestShakeDiagnostic = shake.diagnostic;
       const shakeCandidate = shake.candidateName && shake.candidateName !== 'SACUDIDA' ? shake.candidateName : null;
@@ -116,6 +146,7 @@ function clearCalibration(reason = 'Calibración pendiente') {
   sampleHistory = [];
   orientationEngine.reset();
   shakeEngine.reset();
+  modeEngine.reset();
   ui.text('#calibration-state', 'Pendiente');
   ui.text('#neutral-state', 'No confirmado');
   writeLog('info', reason);
@@ -127,7 +158,7 @@ function simulatorSample() {
   processSample({ valid: true, at: now, ageMs: 0, source: 'synthetic', orientation, acceleration: { ...syntheticValues.acceleration }, vertical: { value: Number(syntheticValues.acceleration.y), source: 'synthetic', quality: 'good' } });
 }
 function setSimulatorActive(value) { simulatorActive = Boolean(value); clearCalibration(simulatorActive ? 'Simulador local activado; calibración reiniciada' : 'Simulador local desactivado; calibración reiniciada'); if (simulatorActive) { sensor.stop('Simulador seleccionado'); ui.text('#simulator-state', 'ACTIVO'); ui.text('#btn-sim-toggle', 'Desactivar simulador'); } else { ui.text('#simulator-state', 'INACTIVO'); ui.text('#btn-sim-toggle', 'Activar simulador'); } controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: Boolean(calibration), neutral: false }); }
-function calibrate() { if (controller.armed) controller.critical('Nueva calibración'); ui.feedback('#calibration-feedback', 'Tomando muestras de neutral…', 'pending'); const result = neutralStats(sampleHistory, { minSamples: 12 }); if (!result.valid) { ui.text('#calibration-state', 'Inválida'); ui.feedback('#calibration-feedback', `No aceptada: ${result.reason}`, 'warning'); writeLog('warn', `Calibración rechazada: ${result.reason}`, result); return false; } calibration = { neutral: result.neutral }; orientationEngine.reset(); shakeEngine.reset(); ui.text('#calibration-state', `Válida · ${result.count} muestras`); ui.text('#neutral-state', 'Confirmado'); ui.feedback('#calibration-feedback', `Neutral completada con ${result.count} muestras.`, 'success'); controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: true, neutral: true }); writeLog('info', 'Neutral calibrada', result.spread); return true; }
+function calibrate() { if (controller.armed) controller.critical('Nueva calibración'); ui.feedback('#calibration-feedback', 'Tomando muestras de neutral…', 'pending'); const result = neutralStats(sampleHistory, { minSamples: 12 }); if (!result.valid) { ui.text('#calibration-state', 'Inválida'); ui.feedback('#calibration-feedback', `No aceptada: ${result.reason}`, 'warning'); writeLog('warn', `Calibración rechazada: ${result.reason}`, result); return false; } calibration = { neutral: result.neutral }; orientationEngine.reset(); shakeEngine.reset(); modeEngine.setVerticalReference(result.neutral); controller.setOrientationReady(true, 'Modo vertical calibrado'); ui.text('#calibration-state', `Válida · ${result.count} muestras`); ui.text('#neutral-state', 'Confirmado'); ui.feedback('#calibration-feedback', `Neutral completada con ${result.count} muestras.`, 'success'); controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: true, neutral: true }); writeLog('info', 'Neutral calibrada', result.spread); return true; }
 function setupLocalEnableButton() { const button = document.querySelector('#btn-local-toggle'); button.addEventListener('click', async () => { if (controller.armed) { ui.feedback('#button-feedback', 'Deshabilitando control local…', 'warning'); await controller.setLocalEnabled(false); return; } ui.feedback('#button-feedback', 'Comprobando sensores, calibración y neutral…', 'pending'); const enabled = controller.setLocalEnabled(true); ui.feedback('#button-feedback', enabled ? 'Control habilitado; mueve el teléfono sin mantener presionado el botón.' : 'Control bloqueado; confirma sensores, calibración y neutral.', enabled ? 'success' : 'warning'); }); }
 function setupSimulator() { for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.addEventListener('input', () => { const value = Number(input.value); if (id === 'accel') syntheticValues.acceleration.y = value; else syntheticValues[id] = value; ui.text(`#sim-${id}-output`, `${value}${id === 'accel' ? ' m/s²' : '°'}`); if (simulatorActive) simulatorSample(); }); } document.querySelector('#btn-sim-toggle').addEventListener('click', () => setSimulatorActive(!simulatorActive)); document.querySelector('#btn-sim-neutral').addEventListener('click', () => { syntheticValues = { alpha: 0, beta: 0, gamma: 0, acceleration: { x: 0, y: 0, z: 0 } }; for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.value = 0; ui.text(`#sim-${id}-output`, `0${id === 'accel' ? ' m/s²' : '°'}`); } simulatorSample(); }); const shake = (value) => { if (!simulatorActive) return; syntheticValues.acceleration.y = value; simulatorSample(); setTimeout(() => { syntheticValues.acceleration.y = 0; simulatorSample(); }, 150); }; document.querySelector('#btn-shake-up').addEventListener('click', () => shake(8)); document.querySelector('#btn-shake-down').addEventListener('click', () => shake(-8)); }
 function stopForLifecycle(reason) { sensor.stop(reason); controller.critical(reason); }
