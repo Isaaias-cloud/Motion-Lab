@@ -36,7 +36,7 @@ test('recorre sensor → calibración → candidato → gesto confirmado → sim
   const orientation = new OrientationEngine(); const shake = new ShakeEngine(); let candidateSeen = false; let confirmed = null;
   for (let index = 0; index < 20; index += 1) {
     now += 50;
-    target.emit('deviceorientation', { alpha: 0, beta: 25, gamma: 0 });
+    target.emit('deviceorientation', { alpha: 0, beta: -25, gamma: 0 });
     target.emit('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } });
     const sample = samples.at(-1); const relative = relativeOrientation(sample.orientation, calibration); const result = orientation.update(relative, sample.at);
     const shakeResult = shake.update(sample.vertical, sample.at);
@@ -88,3 +88,20 @@ test('despacha todos los gestos locales confirmados sin cambiar sus códigos', a
 function catalogName(code) {
   return simulatedCatalog(1).resolveByCode(code).nombre;
 }
+
+test('bloquea sacudida horizontal deshabilitada y prioriza DETENER', async () => {
+  const events = []; const states = [];
+  const controller = new CommandController({ catalog: simulatedCatalog(1), adapter: new SimulationAdapter({ onEvent: (event) => events.push(event) }), enablement: 'latch', onState: (state) => states.push(state) });
+  controller.setContext({ sensorActive: true, calibrated: true, neutral: true });
+  controller.onInterpretation({ code: 5, name: 'ACTIVAR_RUIDO', stable: true, source: 'shake' });
+  await tick();
+  assert.equal(events.some((event) => event.codigo === 5), false);
+  assert.match(states.at(-1).reason, /control deshabilitado/);
+  assert.equal(controller.setLocalEnabled(true), true);
+  controller.onInterpretation({ code: 5, name: 'ACTIVAR_RUIDO', stable: true, source: 'shake' });
+  await tick();
+  assert.equal(events.some((event) => event.codigo === 5), true);
+  await controller.requestButton(0);
+  assert.equal(controller.armed, false);
+  assert.equal(events.at(-1).codigo, 0);
+});

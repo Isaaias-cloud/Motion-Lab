@@ -69,16 +69,21 @@ export function deviceToWorld(vector, orientation, screenAngle = 0) {
   return transformVector(eulerMatrix(orientation), screenAdjusted);
 }
 
-export function worldVerticalAcceleration({ acceleration, accelerationIncludingGravity, orientation, screenAngle = 0 } = {}) {
+export function worldAcceleration({ acceleration, accelerationIncludingGravity, orientation, screenAngle = 0 } = {}) {
   const source = finiteVector(acceleration)
     ? { vector: acceleration, source: 'acceleration' }
     : finiteVector(accelerationIncludingGravity)
       ? { vector: accelerationIncludingGravity, source: 'accelerationIncludingGravity' }
       : null;
-  if (!source || !orientation) return { value: null, source: source?.source ?? 'unavailable', quality: 'insufficient' };
+  if (!source || !orientation) return { x: null, y: null, z: null, horizontalMagnitude: null, source: source?.source ?? 'unavailable', quality: 'insufficient' };
   const world = deviceToWorld(source.vector, orientation, screenAngle);
-  if (!world || !finite(world.y)) return { value: null, source: source.source, quality: 'insufficient' };
-  return { value: world.y, source: source.source, quality: source.source === 'acceleration' ? 'good' : 'estimated' };
+  if (!world || !finite(world.x) || !finite(world.y) || !finite(world.z)) return { x: null, y: null, z: null, horizontalMagnitude: null, source: source.source, quality: 'insufficient' };
+  return { x: world.x, y: world.y, z: world.z, horizontalMagnitude: Math.hypot(world.x, world.z), source: source.source, quality: source.source === 'acceleration' ? 'good' : 'estimated' };
+}
+
+export function worldVerticalAcceleration(options = {}) {
+  const result = worldAcceleration(options);
+  return { ...result, value: result.y };
 }
 
 export function standardDeviation(values) {

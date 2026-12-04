@@ -64,11 +64,15 @@ function processSample(sample) {
       if (relative?.ambiguous) { calibration = null; orientationEngine.reset(); controller.critical(relative.reason); ui.text('#calibration-state', 'Invalidada'); writeLog('warn', relative.reason); return; }
       const orientation = orientationEngine.update(relative, sample.at);
       const shake = shakeEngine.update(sample.vertical, sample.at);
+      const shakeCandidate = shake.candidateName && shake.candidateName !== 'SACUDIDA' ? shake.candidateName : null;
+      const shakeVisible = shake.busy || Boolean(shakeCandidate);
+      ui.text('#shake-readout', `Sacudida · horizontal ${fmt(shake.horizontalAcceleration)} m/s² · vertical ${fmt(shake.verticalAcceleration)} m/s²${shake.lockoutMs ? ` · bloqueo ${Math.ceil(shake.lockoutMs)} ms` : ''}`);
       ui.text('#relative-angles', `Relativo: α ${fmt(relative.alpha)}° · β ${fmt(relative.beta)}° · γ ${fmt(relative.gamma)}°`);
-      ui.text('#gesture-candidate', shake.busy ? 'SACUDIDA' : orientation.candidateName);
-      ui.text('#gesture-stability', shake.busy ? shake.reason : `Estabilidad: ${Math.round(orientation.stabilityMs)} / ${CONFIG.gestureStableMs} ms${orientation.stable ? ' · CONFIRMADO' : ''}`);
+      ui.text('#gesture-candidate', shakeVisible ? shake.candidateName : orientation.candidateName);
+      ui.text('#gesture-stability', shakeVisible ? `${shake.reason}${shake.direction ? ` · ${shake.direction}` : ''}` : `Estabilidad: ${Math.round(orientation.stabilityMs)} / ${CONFIG.gestureStableMs} ms${orientation.stable ? ' · CONFIRMADO' : ''}`);
       if (shake.code) { orientationEngine.reset(); ui.text('#gesture-name', shake.name); ui.text('#gesture-reason', `${shake.reason} · confirmado`); controller.onInterpretation(shake); }
       else if (shake.busy) { ui.text('#gesture-name', 'ESPERANDO'); ui.text('#gesture-reason', shake.reason); }
+      else if (shakeVisible) { ui.text('#gesture-name', 'RECHAZADA'); ui.text('#gesture-reason', shake.reason); }
       else { ui.text('#gesture-name', orientation.stable ? orientation.name : 'ESPERANDO'); ui.text('#gesture-reason', orientation.stable ? `${orientation.reason} · confirmado` : `${orientation.reason} · candidato`); controller.onInterpretation(orientation); }
       const neutral = orientation.code === 0 && orientation.stable === true && !shake.busy;
       controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: true, neutral });

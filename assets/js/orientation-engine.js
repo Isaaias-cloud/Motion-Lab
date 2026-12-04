@@ -13,9 +13,12 @@ export class OrientationEngine {
       deadZoneRotation: CONFIG.rotationDeadZoneDegrees,
       hysteresis: CONFIG.hysteresisDegrees,
       stableMs: CONFIG.gestureStableMs,
-      betaForwardSign: 1,
+      // Device beta is physically positive in the opposite direction of the
+      // local command convention used by the application.
+      betaForwardSign: -1,
       gammaRightSign: 1,
-      alphaRightSign: 1,
+      // Device alpha uses the opposite positive sense for pala commands.
+      alphaRightSign: -1,
       ...options,
     };
     this.candidate = null;

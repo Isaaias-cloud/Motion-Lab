@@ -16,3 +16,11 @@ test('aceleración vertical requiere orientación y distingue fuente', () => {
   const unavailable = worldVerticalAcceleration({ acceleration: { x: null, y: 0, z: 0 }, orientation: null });
   assert.equal(unavailable.value, null);
 });
+
+test('expone magnitud horizontal después de la transformación al mundo', () => {
+  const result = worldVerticalAcceleration({ acceleration: { x: 6, y: 0, z: 0 }, orientation: { alpha: 0, beta: 0, gamma: 0 }, screenAngle: 0 });
+  assert.equal(result.horizontalMagnitude, 6);
+  assert.equal(result.x, 6);
+  assert.equal(result.y, 0);
+  assert.equal(result.z, 0);
+});

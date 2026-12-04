@@ -33,6 +33,7 @@ export const CONFIG = Object.freeze({
   rotationDeadZoneDegrees: 15,
   hysteresisDegrees: 3,
   shakeThresholdMps2: 5,
+  shakeHorizontalThresholdMps2: 5,
   shakeWindowMinMs: 100,
   shakeWindowMaxMs: 300,
   shakeLockoutMs: 800,

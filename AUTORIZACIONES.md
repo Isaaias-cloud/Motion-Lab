@@ -20,6 +20,10 @@ La corrección de la base visual beta/gamma y sus regresiones matemáticas son c
 
 El diagnóstico del reconocimiento de gestos, la habilitación local explícita y sus pruebas integradas son cambios locales autorizados. Se conserva la habilitación mantenida para una futura fase física, pero esta fase no habilita login, WSS, REST de comandos, hardware ni publicación.
 
+## ES-04.4 preparada localmente
+
+El ajuste de direcciones de beta/alpha, la conservación de gamma, la sacudida horizontal local para `ACTIVAR_RUIDO` y sus pruebas son cambios locales autorizados. No habilitan login, WSS, REST de comandos, hardware ni publicación.
+
 ## Bloqueos vigentes
 
 - REST de escritura real: bloqueado por `CONFIG.remoteCommandsEnabled: false`.
