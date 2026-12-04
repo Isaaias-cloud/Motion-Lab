@@ -16,6 +16,10 @@ La corrección de orientación 3D, el feedback visual y sus pruebas matemáticas
 
 La corrección de la base visual beta/gamma y sus regresiones matemáticas son cambios locales autorizados. No habilitan transporte remoto ni sustituyen una nueva validación física desde el teléfono.
 
+## ES-04.3 preparada localmente
+
+El diagnóstico del reconocimiento de gestos, la habilitación local explícita y sus pruebas integradas son cambios locales autorizados. Se conserva la habilitación mantenida para una futura fase física, pero esta fase no habilita login, WSS, REST de comandos, hardware ni publicación.
+
 ## Bloqueos vigentes
 
 - REST de escritura real: bloqueado por `CONFIG.remoteCommandsEnabled: false`.

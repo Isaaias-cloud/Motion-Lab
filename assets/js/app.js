@@ -19,7 +19,7 @@ const log = new EventLog();
 const writeLog = (level, message, details) => { const item = log.add(level, message, details); ui.log(item); };
 const catalog = simulatedCatalog(CONFIG.vehicleId);
 const adapter = new SimulationAdapter({ onEvent: (event) => { ui.text('#last-wss', `${event.event} · SIMULADO`); writeLog('info', `Evento local: ${event.event}`, event); } });
-const controller = new CommandController({ catalog, adapter, log, onState: (state) => updateController(state) });
+const controller = new CommandController({ catalog, adapter, enablement: 'latch', log, onState: (state) => updateController(state) });
 const orientationEngine = new OrientationEngine();
 const shakeEngine = new ShakeEngine();
 const api = new ApiClient({ allowRemote: false, getAccessToken: () => null, log });
@@ -41,8 +41,8 @@ function updateController(state) {
   ui.text('#command-name', state.active?.nombre ?? 'DETENER');
   ui.text('#command-code', `código ${state.active?.codigo ?? 0}`);
   ui.text('#command-acceptance', state.active ? state.reason === 'comando simulado' ? 'Aceptado localmente · SIMULADO · no enviado' : 'Solicitud local en curso · no enviado' : state.state === STATES.STOPPING ? 'DETENER local prioritario' : 'Sin aceptación local');
-  ui.setHoldState(state.armed ? 'habilitada mientras mantienes presionado' : state.hold ? 'esperando neutral' : 'liberada', state.armed ? 'success' : state.hold ? 'warning' : 'muted');
-  ui.text('#safety-message', state.armed ? 'Habilitación mantenida; solo existe un comando activo.' : 'El transporte remoto está bloqueado durante ES-03.');
+  ui.setHoldState(state.armed ? 'habilitado; pulsa para deshabilitar' : state.hold ? 'esperando neutral' : 'deshabilitado', state.armed ? 'success' : state.hold ? 'warning' : 'muted');
+  ui.text('#safety-message', state.armed ? 'Control local habilitado; solo existe un comando activo.' : 'El transporte remoto está bloqueado durante ES-03.');
   if (state.reason && state.reason !== 'contexto actualizado') ui.text('#last-action', `${state.reason} · ${timeLabel()}`);
 }
 function updateReadouts(sample) {
@@ -84,6 +84,7 @@ function processSample(sample) {
   controller.critical(sample?.reason ?? 'Sensores no disponibles');
   orientationEngine.reset(); shakeEngine.reset();
 }
+let lastSensorLog = '';
 const sensor = new SensorManager({ onSample: processSample, onStatus: (status) => {
   const active = status.state === 'active' || status.state === 'reading';
   const buttonState = { active: ['Desactivar sensores', 'success'], reading: ['Sensores activos', 'success'], granted: ['Permisos concedidos', 'success'], denied: ['Permiso denegado', 'warning'], insecure: ['Requiere HTTPS', 'warning'], unavailable: ['Sensores no disponibles', 'warning'], error: ['Reintentar sensores', 'warning'], inactive: ['Activar sensores', 'primary'], stale: ['Revisar sensores', 'warning'] }[status.state];
@@ -92,7 +93,8 @@ const sensor = new SensorManager({ onSample: processSample, onStatus: (status) =
   if (status.state === 'granted') ui.feedback('#sensor-feedback', 'Permisos concedidos; esperando lecturas.', 'pending');
   if (status.state === 'denied' || status.state === 'insecure' || status.state === 'unavailable' || status.state === 'error') ui.feedback('#sensor-feedback', status.reason ?? 'Sensores no disponibles.', 'warning');
   if (active) ui.feedback('#sensor-feedback', 'Sensores activos; las lecturas son locales.', 'success');
-  writeLog(status.state === 'error' || status.state === 'denied' || status.state === 'insecure' ? 'warn' : 'info', `Sensores: ${status.state}`, status);
+  const logKey = `${status.state}:${status.reason ?? ''}`;
+  if (status.state !== 'reading' && logKey !== lastSensorLog) { lastSensorLog = logKey; writeLog(status.state === 'error' || status.state === 'denied' || status.state === 'insecure' ? 'warn' : 'info', `Sensores: ${status.state}`, status); }
 } });
 
 function clearCalibration(reason = 'Calibración pendiente') {
@@ -111,9 +113,8 @@ function simulatorSample() {
   processSample({ valid: true, at: now, ageMs: 0, source: 'synthetic', orientation, acceleration: { ...syntheticValues.acceleration }, vertical: { value: Number(syntheticValues.acceleration.y), source: 'synthetic', quality: 'good' } });
 }
 function setSimulatorActive(value) { simulatorActive = Boolean(value); clearCalibration(simulatorActive ? 'Simulador local activado; calibración reiniciada' : 'Simulador local desactivado; calibración reiniciada'); if (simulatorActive) { sensor.stop('Simulador seleccionado'); ui.text('#simulator-state', 'ACTIVO'); ui.text('#btn-sim-toggle', 'Desactivar simulador'); } else { ui.text('#simulator-state', 'INACTIVO'); ui.text('#btn-sim-toggle', 'Activar simulador'); } controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: Boolean(calibration), neutral: false }); }
-function calibrate() { ui.feedback('#calibration-feedback', 'Tomando muestras de neutral…', 'pending'); const result = neutralStats(sampleHistory, { minSamples: 12 }); if (!result.valid) { ui.text('#calibration-state', 'Inválida'); ui.feedback('#calibration-feedback', `No aceptada: ${result.reason}`, 'warning'); writeLog('warn', `Calibración rechazada: ${result.reason}`, result); return false; } calibration = { neutral: result.neutral }; orientationEngine.reset(); shakeEngine.reset(); ui.text('#calibration-state', `Válida · ${result.count} muestras`); ui.text('#neutral-state', 'Confirmado'); ui.feedback('#calibration-feedback', `Neutral completada con ${result.count} muestras.`, 'success'); controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: true, neutral: true }); writeLog('info', 'Neutral calibrada', result.spread); return true; }
-function releaseHold() { controller.setEnabledHold(false); ui.setHoldState('liberada', 'muted'); ui.feedback('#button-feedback', 'Habilitación liberada; control desarmado.', 'muted'); }
-function setupHoldButton() { const button = document.querySelector('#btn-hold'); button.addEventListener('pointerdown', (event) => { event.preventDefault(); button.setPointerCapture?.(event.pointerId); ui.setHoldState('solicitada; comprobando neutral', 'warning'); ui.feedback('#button-feedback', 'Mantén presionado; se requiere neutral confirmada.', 'pending'); controller.setEnabledHold(true); controller.arm(); }); ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave'].forEach((type) => button.addEventListener(type, releaseHold)); }
+function calibrate() { if (controller.armed) controller.critical('Nueva calibración'); ui.feedback('#calibration-feedback', 'Tomando muestras de neutral…', 'pending'); const result = neutralStats(sampleHistory, { minSamples: 12 }); if (!result.valid) { ui.text('#calibration-state', 'Inválida'); ui.feedback('#calibration-feedback', `No aceptada: ${result.reason}`, 'warning'); writeLog('warn', `Calibración rechazada: ${result.reason}`, result); return false; } calibration = { neutral: result.neutral }; orientationEngine.reset(); shakeEngine.reset(); ui.text('#calibration-state', `Válida · ${result.count} muestras`); ui.text('#neutral-state', 'Confirmado'); ui.feedback('#calibration-feedback', `Neutral completada con ${result.count} muestras.`, 'success'); controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: true, neutral: true }); writeLog('info', 'Neutral calibrada', result.spread); return true; }
+function setupLocalEnableButton() { const button = document.querySelector('#btn-local-toggle'); button.addEventListener('click', async () => { if (controller.armed) { ui.feedback('#button-feedback', 'Deshabilitando control local…', 'warning'); await controller.setLocalEnabled(false); return; } ui.feedback('#button-feedback', 'Comprobando sensores, calibración y neutral…', 'pending'); const enabled = controller.setLocalEnabled(true); ui.feedback('#button-feedback', enabled ? 'Control habilitado; mueve el teléfono sin mantener presionado el botón.' : 'Control bloqueado; confirma sensores, calibración y neutral.', enabled ? 'success' : 'warning'); }); }
 function setupSimulator() { for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.addEventListener('input', () => { const value = Number(input.value); if (id === 'accel') syntheticValues.acceleration.y = value; else syntheticValues[id] = value; ui.text(`#sim-${id}-output`, `${value}${id === 'accel' ? ' m/s²' : '°'}`); if (simulatorActive) simulatorSample(); }); } document.querySelector('#btn-sim-toggle').addEventListener('click', () => setSimulatorActive(!simulatorActive)); document.querySelector('#btn-sim-neutral').addEventListener('click', () => { syntheticValues = { alpha: 0, beta: 0, gamma: 0, acceleration: { x: 0, y: 0, z: 0 } }; for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.value = 0; ui.text(`#sim-${id}-output`, `0${id === 'accel' ? ' m/s²' : '°'}`); } simulatorSample(); }); const shake = (value) => { if (!simulatorActive) return; syntheticValues.acceleration.y = value; simulatorSample(); setTimeout(() => { syntheticValues.acceleration.y = 0; simulatorSample(); }, 150); }; document.querySelector('#btn-shake-up').addEventListener('click', () => shake(8)); document.querySelector('#btn-shake-down').addEventListener('click', () => shake(-8)); }
 function stopForLifecycle(reason) { sensor.stop(reason); controller.critical(reason); }
 function setupEvents() {
@@ -143,7 +144,7 @@ function setupEvents() {
     const name = button.textContent.trim();
     ui.feedback('#button-feedback', `${name}: comprobando habilitación…`, 'pending');
     const accepted = await controller.requestButton(code);
-    ui.feedback('#button-feedback', accepted ? `${name}: aceptado localmente; no enviado.` : `${name}: bloqueado; mantén la habilitación y confirma neutral.`, accepted ? 'success' : 'warning');
+    ui.feedback('#button-feedback', accepted ? `${name}: aceptado localmente; no enviado.` : `${name}: bloqueado; habilita el control local y confirma neutral.`, accepted ? 'success' : 'warning');
   }));
   document.querySelector('#btn-clear-log').addEventListener('click', () => { log.clear(); document.querySelector('#event-log').replaceChildren(); });
   document.querySelector('#login-form').addEventListener('submit', (event) => { event.preventDefault(); document.querySelector('#login-message').textContent = 'Bloqueado durante ES-03: no se enviaron credenciales ni se ejecutó login real.'; writeLog('warn', 'Login remoto bloqueado durante ES-03'); });
@@ -153,4 +154,4 @@ function setupEvents() {
   window.addEventListener('pagehide', () => stopForLifecycle('Página cerrada'));
 }
 
-setupHoldButton(); setupSimulator(); setupEvents(); connectivity.check({ allowRemote: false }); observer.connect(); controller.setContext({ sensorActive: true, calibrated: false, neutral: false }); simulatorSample(); writeLog('info', 'IoT Motion Lab iniciado en modo local');
+setupLocalEnableButton(); setupSimulator(); setupEvents(); connectivity.check({ allowRemote: false }); observer.connect(); controller.setContext({ sensorActive: true, calibrated: false, neutral: false }); simulatorSample(); writeLog('info', 'IoT Motion Lab iniciado en modo local');

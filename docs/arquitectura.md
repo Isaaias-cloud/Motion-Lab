@@ -16,7 +16,7 @@ ui + EventLog + diagnóstico
 
 `SensorManager`, `geometry.js`, `calibration.js`, `orientation-engine.js` y `shake-engine.js` no importan DOM ni transporte. El simulador crea exactamente el mismo formato de muestra que la adquisición real.
 
-El controlador aplica una única generación de operación, un único comando activo, habilitación mantenida, STOP prioritario y cancelación ante pérdida de contexto. Las respuestas tardías no pueden reactivar una generación anterior.
+El controlador aplica una única generación de operación, un único comando activo, habilitación local explícita por pulsación (conservando la variante mantenida para el modo físico futuro), STOP prioritario y cancelación ante pérdida de contexto. Las respuestas tardías no pueden reactivar una generación anterior.
 
 ## Módulos
 
@@ -25,7 +25,7 @@ El controlador aplica una única generación de operación, un único comando ac
 - `calibration.js`: neutral estable y diferencias relativas.
 - `orientation-engine.js`: beta/gamma/alpha con zona muerta, histéresis y estabilidad.
 - `shake-engine.js`: ciclo aceleración/frenado/bloqueo.
-- `command-controller.js`: arbitraje y seguridad.
+- `command-controller.js`: arbitraje y seguridad; separa reconocimiento de gestos de la habilitación local y conserva el modo de botón mantenido para una integración física futura.
 - `api-client.js`, `auth-session.js`, `ws-client.js`: contratos futuros, con escritura remota bloqueada.
 - `simulation-adapter.js`: transporte local sin red.
 - `ui.js`, `phone-renderer.js`: presentación, feedback de estados y matriz 3D CSS basada en orientación absoluta.

@@ -23,3 +23,22 @@ test('el adaptador remoto no puede enviar durante ES-03', async () => {
   controller.setMode('REMOTE_COMMANDS');
   assert.equal(controller.mode, 'LOCAL_SIMULATION');
 });
+
+test('reconoce un gesto deshabilitado, habilita por pulsación y conserva neutral local', async () => {
+  const events = []; const states = [];
+  const controller = new CommandController({ catalog: simulatedCatalog(1), adapter: new SimulationAdapter({ onEvent: (event) => events.push(event) }), enablement: 'latch', onState: (state) => states.push(state) });
+  controller.setContext({ sensorActive: true, calibrated: true, neutral: true });
+  controller.onInterpretation({ code: 1, name: 'AVANZAR', stable: true, source: 'orientation' });
+  await Promise.resolve();
+  assert.equal(events.filter((event) => event.codigo === 1).length, 0);
+  assert.match(states.at(-1).reason, /control deshabilitado/);
+  assert.equal(controller.setLocalEnabled(true), true);
+  controller.onInterpretation({ code: 1, name: 'AVANZAR', stable: true, source: 'orientation' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(events.filter((event) => event.codigo === 1).length, 1);
+  controller.onInterpretation({ code: 0, name: 'DETENER', stable: true, reason: 'Neutral' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(controller.armed, true);
+  await controller.setLocalEnabled(false);
+  assert.equal(controller.armed, false);
+});
