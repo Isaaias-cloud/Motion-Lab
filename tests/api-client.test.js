@@ -14,7 +14,7 @@ test('bloquea diagnósticos remotos por defecto', async () => {
 
 test('prepara el contrato de comando usando id_comando y no codigo', async () => {
   let request;
-  const api = new ApiClient({ allowCommands: true, fetchImpl: async (url, options) => {
+  const api = new ApiClient({ allowRemote: true, allowCommands: true, fetchImpl: async (url, options) => {
     request = { url, options };
     return new Response(JSON.stringify({ message: 'Comando registrado correctamente', id_comando: 25, entregado: false }), { status: 201 });
   } });

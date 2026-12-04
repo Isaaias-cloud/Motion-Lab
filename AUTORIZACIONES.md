@@ -40,13 +40,21 @@ No se autoriza enviar `POST /vehiculos/{id_vehiculo}/comando`, ejecutar renovaci
 
 ## Bloqueos vigentes
 
-- REST de escritura real: bloqueado por `CONFIG.remoteCommandsEnabled: false`.
+- REST de escritura real: bloqueado por defecto por `CONFIG.remoteCommandsEnabled: false`; ES-05.2 permite una activación runtime únicamente desde la modalidad remota explícita y bajo sus precondiciones.
 - Diagnóstico, login, catálogo y observación WSS: permitidos únicamente por acción explícita del usuario y con tokens en memoria.
-- REST de comandos y renovaciones: bloqueados por `CONFIG.remoteCommandsEnabled: false`.
+- Renovaciones de movimiento: bloqueadas permanentemente en esta fase. Los comandos iniciales y `DETENER` solo se preparan para pruebas manuales del usuario en modalidad remota.
 - `demo-remota`: no implementado.
 - RDS/AWS/CORS/firmware/hardware: sin cambios.
 - GitHub remoto y publicación: no ejecutados.
 
 La barrera de escritura está codificada en `CONFIG.remoteCommandsEnabled`, `ApiClient`, `RemoteCommandAdapter` y `WsClient`; el acceso diagnóstico requiere además una sesión iniciada por el usuario.
 
-Una fase posterior autorizada debe actualizar este archivo antes de habilitar cualquier llamada real y debe definir usuario de prueba, ventana, vehículo, endpoints permitidos, evidencia y criterio de reversión.
+La activación manual de ES-05.2 queda limitada a la cuenta, vehículo, ventana y endpoints que el usuario confirme. Cualquier operación remota adicional debe actualizar este archivo antes de ejecutarse.
+
+## ES-05.2 — Integración REST/WSS sin dispositivo físico
+
+Se autoriza preparar dentro de este workspace un modo explícito de prueba remota sin carrito. El modo puede registrar comandos mediante `POST /vehiculos/{id_vehiculo}/comando` cuando el usuario lo habilite manualmente después de autenticar, seleccionar un vehículo autorizado, cargar el catálogo real, verificar API/WSS, confirmar dispositivo desconectado, calibrar y habilitar el control.
+
+Codex no ejecutará comandos contra producción durante la implementación. No se enciende ni conecta hardware. No se modifica backend, firmware, AWS, RDS, Caddy, CORS, esquema de base de datos ni otros proyectos. No se implementa ni ejecuta `demo-remota/comando`, no se usa `device_token`, no se envían renovaciones de movimiento ni se hace `git push`.
+
+El transporte remoto de comandos debe permanecer desactivado por defecto mediante `CONFIG.remoteCommandsEnabled: false`; la activación runtime debe exigir una acción explícita en la interfaz y no puede cambiar automáticamente desde simulación local. Las pruebas automatizadas usan únicamente transporte simulado y nunca escriben en producción.

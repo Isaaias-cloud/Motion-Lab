@@ -2,11 +2,11 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-05.1
+## Estado de ES-05.2
 
 La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
-La integración HTTPS/WSS de usuario está preparada para diagnóstico explícito: el usuario puede iniciar sesión, consultar identidad, vehículos, catálogo, estado e historial, y observar WSS con JWT en memoria. El diagnóstico no se ejecuta al cargar la página. El transporte REST de comandos, sus renovaciones, `demo-remota`, `device_token` y el hardware permanecen bloqueados.
+La integración HTTPS/WSS y REST está preparada en dos modalidades explícitas. Simulación local es el modo predeterminado y no escribe en RDS. Prueba remota sin carrito requiere autenticación, catálogo real, API/WSS disponibles, sensores reales calibrados, dispositivo declarado apagado y habilitación manual. Registra comandos y DETENER mediante REST, pero no confirma movimiento físico. No se implementan renovaciones, `demo-remota`, `device_token` ni control de hardware.
 
 ## Ejecución local
 
@@ -35,6 +35,18 @@ Abre `http://127.0.0.1:5500/`. Para sensores reales se requiere `localhost` o HT
 3. La sesión consulta `/auth/me`, `/me/vehiculos`, catálogo, estado e historial; los tokens permanecen solo en memoria.
 4. El WSS observador usa `wss://api-iot-26.duckdns.org/ws/vehiculo/{id}?token=JWT`, filtra el vehículo y reconecta cierres recuperables. Un cierre `1006` se informa sin atribuir una causa única.
 5. **Cerrar sesión** desconecta WSS, descarta tokens y vuelve al catálogo simulado.
+
+## Prueba remota sin carrito
+
+1. Mantén la excavadora apagada y desconectada durante toda la sesión.
+2. Inicia sesión, verifica API/RDS, selecciona un vehículo autorizado y espera WSS conectado.
+3. Activa sensores reales, calibra neutral y confirma la casilla de dispositivo apagado.
+4. Cambia **Modalidad de operación** a **Prueba remota sin carrito** y pulsa **Habilitar control**.
+5. Cada gesto confirmado genera como máximo una solicitud REST serializada. La respuesta `HTTP 201` y el evento WSS `nuevo_movimiento` prueban registro/comunicación, no movimiento físico.
+6. Observa en Postman el mismo WSS y comprueba `REGISTRADO SIN DISPOSITIVO` cuando `entregado:false`.
+7. Pulsa **Cerrar prueba remota**. El sistema deshabilita gestos, registra DETENER, consulta el estado final y deja una advertencia si no puede confirmar el código 0.
+
+Si llega `device_connected` o `device_ready`, el modo remoto se deshabilita, se cancela el control y no se rearma automáticamente. El frontend no puede garantizar aislamiento absoluto frente a una conexión concurrente del hardware.
 
 Esta fase no confirma disponibilidad de producción ni movimiento físico. Una respuesta REST, un evento WSS o un ACK no equivale a ejecución del vehículo.
 
@@ -79,6 +91,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-04.5: sacudidas verticales y controles auxiliares](docs/es04.5-sacudidas-verticales.md)
 - [ES-04.6: modos de orientación](docs/es04.6-modos-orientacion.md)
 - [ES-05.1: diagnóstico AWS, autenticación y WSS](docs/es05.1-aws-wss.md)
+- [ES-05.2: integración final REST/WSS sin dispositivo](docs/es05.2-integracion-final.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

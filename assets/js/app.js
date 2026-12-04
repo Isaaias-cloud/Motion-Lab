@@ -1,4 +1,4 @@
-import { CONFIG, MODES, STATES } from './config.js';
+import { CONFIG, MODES, STATES, wsPath } from './config.js';
 import { EventLog } from './event-log.js';
 import { SensorManager } from './sensor-manager.js';
 import { neutralStats, relativeOrientation } from './calibration.js';
@@ -10,7 +10,7 @@ import { SimulationAdapter } from './simulation-adapter.js';
 import { CommandController } from './command-controller.js';
 import { MotionUI } from './ui.js';
 import { renderPhone } from './phone-renderer.js';
-import { ApiClient } from './api-client.js';
+import { ApiClient, RemoteCommandAdapter } from './api-client.js';
 import { AuthSession } from './auth-session.js';
 import { Connectivity } from './connectivity.js';
 import { WsClient } from './ws-client.js';
@@ -19,15 +19,17 @@ const ui = new MotionUI(document);
 const log = new EventLog();
 const writeLog = (level, message, details) => { const item = log.add(level, message, details); ui.log(item); };
 let catalog = simulatedCatalog(CONFIG.vehicleId);
-const adapter = new SimulationAdapter({ onEvent: (event) => { ui.text('#last-wss', `${event.event} · SIMULADO`); writeLog('info', `Evento local: ${event.event}`, event); } });
-const controller = new CommandController({ catalog, adapter, enablement: 'latch', log, onState: (state) => updateController(state) });
+const adapter = new SimulationAdapter({ onEvent: (event) => { ui.text('#last-simulation-event', `${event.event} · SIMULADO`); writeLog('info', `Evento local: ${event.event}`, event); } });
+const controller = new CommandController({ catalog, adapter, enablement: 'latch', log, onState: (state) => updateController(state), onSafety: (reason) => { if (!remoteSafetyInProgress) void safetyShutdown(reason, { sendStop: true }); } });
 const orientationEngine = new OrientationEngine();
 const modeEngine = new OrientationModeEngine();
 const shakeEngine = new ShakeEngine();
 const api = new ApiClient({ allowRemote: false, getAccessToken: () => session.getAccessToken(), log, onTrace: (trace) => { ui.text('#last-rest', `${trace.method} ${trace.path}`); if (trace.status) ui.text('#last-http', `${trace.status}`); } });
+const remoteAdapter = new RemoteCommandAdapter({ api, enabled: false, onLifecycle: (event) => handleRemoteLifecycle(event), onError: (error) => handleRemoteTransportError(error) });
+controller.setRemoteAdapter(remoteAdapter);
 const session = new AuthSession({ api, onChange: (reason) => updateAuthUI(reason), onExpired: (error) => { ui.feedback('#remote-feedback', 'La sesión expiró; se borró de memoria.', 'warning'); writeLog('warn', 'Sesión remota expirada', { status: error?.status ?? 0 }); observer.setEnabled(false); } });
 const connectivity = new Connectivity({ api, log, onChange: (state) => { ui.badge('#api-status', state.api === 'AVAILABLE' ? 'Disponible' : state.api === 'ERROR' ? 'Error' : 'Sin verificar', state.api === 'AVAILABLE' ? 'success' : state.api === 'ERROR' ? 'danger' : 'secondary'); ui.badge('#rds-status', state.rds === 'CONNECTED' ? 'Conectado' : state.rds === 'ERROR' ? 'Error' : 'Sin verificar', state.rds === 'CONNECTED' ? 'success' : state.rds === 'ERROR' ? 'danger' : 'secondary'); } });
-const observer = new WsClient({ vehicleId: CONFIG.vehicleId, tokenProvider: () => session.getAccessToken(), enabled: false, log, onEvent: (event) => { ui.text('#last-wss', `${event.event} · vehículo ${event.id_vehiculo}`); ui.text('#device-state', event.event.startsWith('device_') ? (event.conectado === true ? 'Conectado según evento WSS' : 'Desconectado según evento WSS') : 'Sin cambio de conectividad'); writeLog('info', `Evento WSS observado: ${event.event}`, event); }, onState: (state) => { const connected = state.state === 'online'; const label = connected ? 'Observando' : state.state === 'blocked' ? 'Bloqueado' : state.state === 'closed' && state.code ? `Cerrado ${state.code}` : state.state === 'error' ? 'Error' : 'Sin verificar'; ui.badge('#wss-status', label, connected ? 'success' : state.state === 'error' ? 'danger' : 'secondary'); if (state.state === 'closed' && state.code === 1006) { ui.feedback('#remote-feedback', 'WSS cerrado con 1006; el cliente no puede atribuir una causa única.', 'warning'); writeLog('warn', 'WSS cerrado con código 1006; causa no concluyente'); } }, onExpired: async () => { if (!session.isAuthenticated()) return; try { await session.refresh(); observer.connect(); } catch (error) { session.clear(); observer.setEnabled(false); ui.feedback('#remote-feedback', 'La sesión WSS expiró y no pudo renovarse; vuelve a iniciar sesión.', 'warning'); writeLog('warn', 'Renovación de sesión WSS fallida', { detail: error?.message }); } } });
+const observer = new WsClient({ vehicleId: CONFIG.vehicleId, tokenProvider: () => session.getAccessToken(), enabled: false, log, onEvent: (event) => handleWssEvent(event), onState: (state) => handleWssState(state), onExpired: async () => { if (!session.isAuthenticated()) return; try { await session.refresh(); observer.connect(); } catch (error) { session.clear(); observer.setEnabled(false); ui.feedback('#remote-feedback', 'La sesión WSS expiró y no pudo renovarse; vuelve a iniciar sesión.', 'warning'); writeLog('warn', 'Renovación de sesión WSS fallida', { detail: error?.message }); } } });
 let calibration = null;
 let sampleHistory = [];
 let simulatorActive = true;
@@ -35,9 +37,171 @@ let lastSample = null;
 let syntheticValues = { alpha: 0, beta: 0, gamma: 0, acceleration: { x: 0, y: 0, z: 0 } };
 let latestShakeDiagnostic = null;
 let lastAcceptedCommand = '—';
+let operationMode = MODES.LOCAL;
+let deviceStatus = 'UNKNOWN';
+let deviceDeclaredDisconnected = false;
+let remoteResourcesReady = false;
+let remoteRequest = null;
+let lastRemoteWssEvent = null;
+let wssLastSeenAt = 0;
+let remoteSafetyInProgress = false;
 
 function fmt(value, digits = 1) { return Number.isFinite(value) ? Number(value).toFixed(digits) : '—'; }
 function timeLabel() { return new Date().toLocaleTimeString(); }
+function operationModeLabel() { return operationMode === MODES.REMOTE_COMMANDS ? 'PRUEBA REMOTA · SIN CARRITO' : 'LOCAL · SIMULADO'; }
+function updateOperationUI(reason = '') {
+  ui.text('#mode-chip', operationModeLabel());
+  ui.text('#operation-mode-detail', operationMode === MODES.REMOTE_COMMANDS ? 'REST registra en RDS; WSS observa; no confirma movimiento físico.' : 'Los comandos usan SimulationAdapter y no escriben en RDS.');
+  ui.text('#operation-mode-reason', reason || (operationMode === MODES.REMOTE_COMMANDS ? 'Prueba remota habilitada explícitamente.' : 'Modo local predeterminado.'));
+  ui.text('#safety-message', operationMode === MODES.REMOTE_COMMANDS ? 'Prueba remota activa: dispositivo declarado apagado; sin confirmación física.' : 'El transporte remoto de comandos está deshabilitado.');
+}
+function setDeviceStatus(status, detail = '') {
+  deviceStatus = status;
+  remoteAdapter.setDeviceConnected(status === 'CONNECTED' || status === 'READY');
+  const labels = { UNKNOWN: 'Desconocido; no habilita remoto', DECLARED_DISCONNECTED: 'Declarado apagado por usuario', DISCONNECTED: 'Desconectado según evento WSS', CONNECTED: 'CONECTADO · remoto bloqueado', READY: 'LISTO · remoto bloqueado' };
+  ui.text('#device-state', labels[status] ?? status);
+  if (detail) ui.text('#device-state-detail', detail);
+  if (status === 'CONNECTED' || status === 'READY') {
+    deviceDeclaredDisconnected = false;
+    const checkbox = document.querySelector('#remote-device-confirm');
+    if (checkbox) checkbox.checked = false;
+    ui.feedback('#remote-feedback', 'Se detectó una conexión física; la prueba remota fue bloqueada y no se rearma automáticamente.', 'warning');
+    if (operationMode === MODES.REMOTE_COMMANDS && !remoteSafetyInProgress) void safetyShutdown('Conexión física detectada', { sendStop: true });
+  }
+}
+function correlateWssEvent(event) {
+  if (!remoteRequest) return 'Evento WSS sin solicitud REST local correlacionable.';
+  const same = Number(event.id_vehiculo) === Number(remoteRequest.vehicleId) && Number(event.id_comando) === Number(remoteRequest.id_comando) && Number(event.codigo) === Number(remoteRequest.codigo) && String(event.origen ?? '') === String(remoteRequest.origen ?? '');
+  if (!same || Date.now() - remoteRequest.startedAt > 15000) return 'Evento WSS recibido; no se atribuye a este cliente.';
+  if (remoteRequest.phase === 'request-start') return 'WSS anterior a HTTP; correlación temporal provisional, no inequívoca.';
+  return 'REST y WSS coinciden por vehículo/id_comando/codigo/origen; correlación temporal no inequívoca.';
+}
+function handleRemoteLifecycle(event) {
+  if (!event) return;
+  if (event.phase === 'request-start') {
+    remoteRequest = { ...event, startedAt: Date.now() };
+    ui.text('#last-rest-command', `POST /vehiculos/${event.vehicleId}/comando · pendiente`);
+    ui.text('#correlation-status', 'Solicitud REST enviada; esperando HTTP/WSS.');
+    ui.text('#delivery-status', 'Sin respuesta REST');
+    return;
+  }
+  if (event.phase === 'response') {
+    remoteRequest = { ...(remoteRequest ?? {}), ...event, phase: 'response', respondedAt: Date.now() };
+    const registered = event.response?.entregado === false;
+    ui.text('#last-rest-command', `POST /vehiculos/${event.vehicleId}/comando · HTTP 201`);
+    ui.text('#delivery-status', registered ? 'REGISTRADO SIN DISPOSITIVO' : 'Registro REST aceptado; entrega física no confirmada');
+    ui.text('#correlation-status', lastRemoteWssEvent ? correlateWssEvent(lastRemoteWssEvent) : 'HTTP 201 recibido; esperando evento WSS.');
+    return;
+  }
+  if (event.phase === 'failure') {
+    ui.text('#correlation-status', 'Solicitud REST fallida o de resultado desconocido; no se reintentará.');
+    ui.text('#delivery-status', 'No confirmado');
+  }
+}
+function handleRemoteTransportError(error) {
+  if (operationMode !== MODES.REMOTE_COMMANDS || remoteSafetyInProgress) return;
+  ui.feedback('#remote-feedback', `Transporte REST deshabilitado: ${error?.message ?? 'resultado desconocido'}. No se reintentará el movimiento.`, 'warning');
+  ui.text('#correlation-status', 'Resultado REST desconocido; no se afirma si llegó al backend.');
+  void safetyShutdown('Fallo de transporte REST', { sendStop: false });
+}
+function handleWssEvent(event) {
+  wssLastSeenAt = Date.now();
+  lastRemoteWssEvent = { ...event, receivedAt: Date.now() };
+  const timestamp = event.timestamp ?? 'sin timestamp de servidor';
+  ui.text('#last-wss', `${event.event} · vehículo ${event.id_vehiculo}`);
+  ui.text('#wss-timestamp', timestamp);
+  if (event.event === 'nuevo_movimiento') {
+    ui.text('#delivery-status', event.estado_entrega === 'REGISTRADO_SIN_DISPOSITIVO' || event.entregado === false ? 'REGISTRADO SIN DISPOSITIVO' : 'Evento recibido; entrega física no confirmada');
+    ui.text('#correlation-status', correlateWssEvent(event));
+  }
+  if (event.event === 'device_connected') setDeviceStatus('CONNECTED', 'Evento WSS de dispositivo; no es ACK físico.');
+  if (event.event === 'device_ready') setDeviceStatus('READY', 'Evento WSS de dispositivo listo; prueba remota bloqueada.');
+  if (event.event === 'device_disconnected') setDeviceStatus('DISCONNECTED', 'El backend notificó desconexión; requiere nueva declaración del usuario.');
+  writeLog('info', `Evento WSS observado: ${event.event}`, event);
+}
+function handleWssState(state) {
+  const connected = state.state === 'online';
+  if (connected) wssLastSeenAt = Date.now(); else wssLastSeenAt = 0;
+  connectivity.set('wss', connected ? 'CONNECTED' : state.state === 'blocked' ? 'UNVERIFIED' : 'ERROR', state.reason ?? (state.code ? `código ${state.code}` : ''));
+  const label = connected ? 'Observando' : state.state === 'blocked' ? 'Bloqueado' : state.state === 'closed' && state.code ? `Cerrado ${state.code}` : state.state === 'error' ? 'Error' : 'Sin verificar';
+  ui.badge('#wss-status', label, connected ? 'success' : state.state === 'error' ? 'danger' : 'secondary');
+  if (state.state === 'closed' && state.code === 1006) { ui.feedback('#remote-feedback', 'WSS cerrado con 1006; el cliente no puede atribuir una causa única.', 'warning'); writeLog('warn', 'WSS cerrado con código 1006; causa no concluyente'); }
+  if (operationMode === MODES.REMOTE_COMMANDS && !connected && !remoteSafetyInProgress) void safetyShutdown(`WSS no disponible: ${state.state}`, { sendStop: true });
+}
+function remoteReadinessReasons() {
+  const reasons = [];
+  if (!session.isAuthenticated()) reasons.push('inicia sesión');
+  if (!remoteResourcesReady || catalog.simulated) reasons.push('carga el catálogo real');
+  if (connectivity.state.api !== 'AVAILABLE') reasons.push('verifica API');
+  if (connectivity.state.wss !== 'CONNECTED') reasons.push('espera WSS conectado');
+  if (!wssLastSeenAt || Date.now() - wssLastSeenAt > 30000) reasons.push('WSS desconocido o desactualizado');
+  if (deviceStatus === 'CONNECTED' || deviceStatus === 'READY') reasons.push('desconecta el dispositivo');
+  if (!deviceDeclaredDisconnected) reasons.push('confirma que el dispositivo está apagado y desconectado');
+  if (!calibration || !lastSample || lastSample.source !== 'real' || simulatorActive || !sensor.active) reasons.push('activa sensores reales y calibra neutral');
+  return reasons;
+}
+async function safetyShutdown(reason, { sendStop = true } = {}) {
+  if (remoteSafetyInProgress) return false;
+  remoteSafetyInProgress = true;
+  try {
+    const wasRemote = operationMode === MODES.REMOTE_COMMANDS;
+    if (wasRemote && sendStop && api.allowCommands && remoteAdapter.enabled) {
+      ui.feedback('#remote-feedback', `${reason}; registrando DETENER de seguridad…`, 'warning');
+      await controller.stop(`DETENER de seguridad: ${reason}`, true);
+    }
+    controller.setOrientationReady(false, reason);
+    observer.setEnabled(false);
+    remoteAdapter.setEnabled(false);
+    api.setCommandsEnabled(false);
+    api.setRemoteEnabled(session.isAuthenticated());
+    controller.setRemoteEnabled(false);
+    operationMode = MODES.LOCAL;
+    const mode = document.querySelector('#operation-mode');
+    if (mode) mode.value = MODES.LOCAL;
+    updateOperationUI(`${reason}. No se rearma automáticamente.`);
+    ui.text('#remote-mode-status', 'Prueba remota deshabilitada');
+    return true;
+  } finally { remoteSafetyInProgress = false; }
+}
+async function enterRemoteMode() {
+  const reasons = remoteReadinessReasons();
+  if (reasons.length) { ui.feedback('#remote-feedback', `No se habilitó la prueba remota: ${reasons.join(', ')}.`, 'warning'); return false; }
+  if (controller.armed || controller.active) await controller.stop('Cambio a prueba remota', true);
+  remoteAdapter.setEnabled(true);
+  api.setCommandsEnabled(true);
+  controller.setRemoteEnabled(true);
+  if (!controller.setMode(MODES.REMOTE_COMMANDS)) { remoteAdapter.setEnabled(false); api.setCommandsEnabled(false); controller.setRemoteEnabled(false); return false; }
+  operationMode = MODES.REMOTE_COMMANDS;
+  updateOperationUI('Prueba remota explícita; cada gesto confirmado registra una solicitud REST.');
+  ui.text('#remote-mode-status', 'Prueba remota lista; habilita el control para registrar comandos.');
+  return true;
+}
+async function switchOperationMode(nextMode) {
+  if (nextMode === MODES.REMOTE_COMMANDS) { const entered = await enterRemoteMode(); if (!entered) document.querySelector('#operation-mode').value = operationMode; return; }
+  if (operationMode === MODES.REMOTE_COMMANDS) await safetyShutdown('Cambio a simulación local', { sendStop: true });
+  else { operationMode = MODES.LOCAL; updateOperationUI('Modo local predeterminado.'); }
+}
+async function copyWssUrl() {
+  const token = session.getAccessToken();
+  if (!token) { ui.feedback('#remote-feedback', 'Inicia sesión antes de copiar la URL WSS.', 'warning'); return; }
+  const url = wsPath(observer.vehicleId, token);
+  try { await navigator.clipboard.writeText(url); ui.text('#wss-url-status', 'URL WSS copiada; contiene una credencial temporal de 15 minutos. No la compartas.'); } catch { ui.text('#wss-url-status', 'No se pudo copiar la URL WSS; no se muestra para evitar exponer el JWT.'); }
+}
+async function safeCloseRemoteTest() {
+  if (operationMode !== MODES.REMOTE_COMMANDS) { ui.text('#final-state-status', 'La prueba remota no está activa.'); return; }
+  await safetyShutdown('Cierre seguro solicitado', { sendStop: true });
+  const vehicleId = Number(document.querySelector('#vehicle-select').value);
+  try {
+    const state = await api.state(vehicleId);
+    const stop = catalog.resolveByCode(0);
+    const confirmed = Number(state?.id_comando) === Number(stop?.id_comando);
+    ui.text('#final-state-status', confirmed ? 'DETENER registrado según API; no confirma parada física.' : 'El estado final no corresponde a DETENER; mantener la excavadora apagada.');
+    ui.feedback('#remote-feedback', confirmed ? 'Cierre seguro completado en REST; WSS y control remoto deshabilitados.' : 'Cierre incompleto: estado REST no confirmado como DETENER.', confirmed ? 'success' : 'warning');
+  } catch (error) {
+    ui.text('#final-state-status', 'No se pudo consultar el estado final; mantener la excavadora apagada.');
+    ui.feedback('#remote-feedback', `Cierre seguro incompleto: ${remoteErrorMessage(error)}.`, 'warning');
+  }
+}
 function updateAuthUI(reason = '') {
   const authenticated = session.isAuthenticated();
   const profile = session.profile;
@@ -45,6 +209,11 @@ function updateAuthUI(reason = '') {
   ui.text('#identity-status', authenticated ? `${profile?.nombre ?? 'Usuario'} · ${profile?.email ?? 'identidad confirmada'}` : 'Sin identidad remota');
   ui.text('#login-action', authenticated ? 'Cerrar sesión' : 'Iniciar sesión');
   if (!authenticated && reason === 'cleared') ui.text('#vehicle-label', `Excavadora IoT · ${CONFIG.vehicleId} · local`);
+  if (!authenticated && operationMode === MODES.REMOTE_COMMANDS && !remoteSafetyInProgress) void safetyShutdown('Sesión no autenticada', { sendStop: true });
+}
+function resetLocalVehicleSelector() {
+  const select = document.querySelector('#vehicle-select');
+  if (select) select.replaceChildren(Object.assign(document.createElement('option'), { value: String(CONFIG.vehicleId), textContent: 'Excavadora IoT · 1 · local' }));
 }
 function remoteErrorMessage(error) { return error?.status ? `API HTTP ${error.status}` : error?.message ?? 'Error remoto no identificado'; }
 async function loadRemoteVehicle(vehicle) {
@@ -54,6 +223,7 @@ async function loadRemoteVehicle(vehicle) {
     const nextCatalog = createCatalog(commands);
     catalog = nextCatalog;
     controller.setCatalog(nextCatalog, vehicleId);
+    remoteResourcesReady = true;
     ui.text('#vehicle-label', `${vehicle.vehiculo_nombre ?? 'Vehículo'} · ${vehicleId}`);
     ui.text('#device-state', state?.conectado === true ? 'Conectado según API' : 'No conectado según API');
     ui.text('#catalog-status', `${nextCatalog.list().length} comandos autorizados · id_comando separado de codigo`);
@@ -81,6 +251,9 @@ async function beginRemoteSession(email, password) {
     observer.setVehicle(Number(list[0].id_vehiculo));
     await connectivity.check({ allowRemote: true });
     const loaded = await loadRemoteVehicle(list[0]);
+    setDeviceStatus('UNKNOWN', 'Aún no existe confirmación WSS de hardware.');
+    deviceDeclaredDisconnected = false;
+    document.querySelector('#remote-device-confirm').checked = false;
     observer.setEnabled(true);
     observer.connect();
     ui.text('#login-message', `Sesión activa: ${profile?.nombre ?? profile?.email ?? 'usuario'} · tokens solo en memoria.`);
@@ -89,6 +262,8 @@ async function beginRemoteSession(email, password) {
     observer.setEnabled(false);
     if (session.isAuthenticated()) session.clear();
     api.setRemoteEnabled(false);
+    remoteResourcesReady = false;
+    resetLocalVehicleSelector();
     ui.feedback('#remote-feedback', `No se inició la sesión: ${remoteErrorMessage(error)}`, 'warning');
     ui.text('#login-message', 'No se inició la sesión; no se conservaron credenciales ni tokens.');
     writeLog('warn', 'Inicio de sesión remoto fallido', { status: error?.status ?? 0 });
@@ -96,18 +271,22 @@ async function beginRemoteSession(email, password) {
   }
 }
 async function endRemoteSession() {
+  if (operationMode === MODES.REMOTE_COMMANDS) await safetyShutdown('Cierre de sesión remota', { sendStop: true });
   observer.setEnabled(false);
   await session.logout();
   api.setRemoteEnabled(false);
   catalog = simulatedCatalog(CONFIG.vehicleId);
+  remoteResourcesReady = false;
+  deviceStatus = 'UNKNOWN';
+  deviceDeclaredDisconnected = false;
   controller.setCatalog(catalog, CONFIG.vehicleId);
-  const select = document.querySelector('#vehicle-select');
-  select.replaceChildren(Object.assign(document.createElement('option'), { value: String(CONFIG.vehicleId), textContent: 'Excavadora IoT · 1 · local' }));
+  resetLocalVehicleSelector();
   ui.text('#catalog-status', 'Catálogo simulado local');
   ui.text('#history-status', 'No consultado');
   ui.text('#device-state', 'Sin estado remoto');
   ui.text('#remote-feedback', 'Sesión cerrada; transporte de comandos remoto bloqueado.');
   ui.text('#login-message', 'Sesión cerrada; credenciales y tokens se descartaron de memoria.');
+  updateOperationUI('Sesión remota cerrada.');
 }
 function shakeDiagnosticText(diagnostic) {
   if (!diagnostic) return `Última sacudida vertical: sin registro · último comando ${lastAcceptedCommand}`;
@@ -133,10 +312,10 @@ function updateController(state) {
   ui.setControl(labels[state.state] ?? state.state, tones[state.state] ?? 'secondary');
   ui.text('#command-name', state.active?.nombre ?? 'DETENER');
   ui.text('#command-code', `código ${state.active?.codigo ?? 0}`);
-  ui.text('#command-acceptance', state.active ? state.reason === 'comando simulado' ? 'Aceptado localmente · SIMULADO · no enviado' : 'Solicitud local en curso · no enviado' : state.state === STATES.STOPPING ? 'DETENER local prioritario' : 'Sin aceptación local');
-  if (state.reason === 'comando simulado' && state.active) { lastAcceptedCommand = state.active.nombre; ui.text('#shake-diagnostic', shakeDiagnosticText(latestShakeDiagnostic)); }
-  ui.setHoldState(state.armed ? 'habilitado; pulsa para deshabilitar' : state.hold ? 'esperando neutral' : 'deshabilitado', state.armed ? 'success' : state.hold ? 'warning' : 'muted');
-  ui.text('#safety-message', state.armed ? 'Control local habilitado; solo existe un comando activo.' : 'El transporte remoto de comandos está bloqueado durante ES-05.1.');
+  ui.text('#command-acceptance', state.active ? state.reason === 'comando simulado' ? 'Aceptado localmente · SIMULADO · no enviado' : state.mode === MODES.REMOTE_COMMANDS ? 'REST aceptado; esperando WSS · no prueba física' : 'Solicitud local en curso · no enviado' : state.state === STATES.STOPPING ? `${state.mode === MODES.REMOTE_COMMANDS ? 'DETENER REST' : 'DETENER local'} prioritario` : 'Sin aceptación');
+  if ((state.reason === 'comando simulado' || state.reason?.includes('respuesta REST')) && state.active) { lastAcceptedCommand = state.active.nombre; ui.text('#shake-diagnostic', shakeDiagnosticText(latestShakeDiagnostic)); }
+  ui.setHoldState(state.armed ? `habilitado; pulsa para deshabilitar (${state.mode === MODES.REMOTE_COMMANDS ? 'remoto' : 'local'})` : state.hold ? 'esperando neutral' : 'deshabilitado', state.armed ? 'success' : state.hold ? 'warning' : 'muted');
+  ui.text('#safety-message', state.armed ? state.mode === MODES.REMOTE_COMMANDS ? 'Prueba remota habilitada; solo se registran comandos REST.' : 'Control local habilitado; solo existe un comando activo.' : operationMode === MODES.REMOTE_COMMANDS ? 'Prueba remota seleccionada; habilitación explícita pendiente.' : 'El transporte remoto de comandos está deshabilitado.');
   if (state.reason && state.reason !== 'contexto actualizado') ui.text('#last-action', `${state.reason} · ${timeLabel()}`);
 }
 function updateReadouts(sample) {
@@ -230,7 +409,7 @@ function simulatorSample() {
 }
 function setSimulatorActive(value) { simulatorActive = Boolean(value); clearCalibration(simulatorActive ? 'Simulador local activado; calibración reiniciada' : 'Simulador local desactivado; calibración reiniciada'); if (simulatorActive) { sensor.stop('Simulador seleccionado'); ui.text('#simulator-state', 'ACTIVO'); ui.text('#btn-sim-toggle', 'Desactivar simulador'); } else { ui.text('#simulator-state', 'INACTIVO'); ui.text('#btn-sim-toggle', 'Activar simulador'); } controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: Boolean(calibration), neutral: false }); }
 function calibrate() { if (controller.armed) controller.critical('Nueva calibración'); ui.feedback('#calibration-feedback', 'Tomando muestras de neutral…', 'pending'); const result = neutralStats(sampleHistory, { minSamples: 12 }); if (!result.valid) { ui.text('#calibration-state', 'Inválida'); ui.feedback('#calibration-feedback', `No aceptada: ${result.reason}`, 'warning'); writeLog('warn', `Calibración rechazada: ${result.reason}`, result); return false; } calibration = { neutral: result.neutral }; orientationEngine.reset(); shakeEngine.reset(); modeEngine.setVerticalReference(result.neutral); controller.setOrientationReady(true, 'Modo vertical calibrado'); ui.text('#calibration-state', `Válida · ${result.count} muestras`); ui.text('#neutral-state', 'Confirmado'); ui.feedback('#calibration-feedback', `Neutral completada con ${result.count} muestras.`, 'success'); controller.setContext({ sensorActive: simulatorActive || sensor.active, calibrated: true, neutral: true }); writeLog('info', 'Neutral calibrada', result.spread); return true; }
-function setupLocalEnableButton() { const button = document.querySelector('#btn-local-toggle'); button.addEventListener('click', async () => { if (controller.armed) { ui.feedback('#button-feedback', 'Deshabilitando control local…', 'warning'); await controller.setLocalEnabled(false); return; } ui.feedback('#button-feedback', 'Comprobando sensores, calibración y neutral…', 'pending'); const enabled = controller.setLocalEnabled(true); ui.feedback('#button-feedback', enabled ? 'Control habilitado; mueve el teléfono sin mantener presionado el botón.' : 'Control bloqueado; confirma sensores, calibración y neutral.', enabled ? 'success' : 'warning'); }); }
+function setupLocalEnableButton() { const button = document.querySelector('#btn-local-toggle'); button.addEventListener('click', async () => { if (controller.armed) { ui.feedback('#button-feedback', `Deshabilitando control ${operationMode === MODES.REMOTE_COMMANDS ? 'remoto' : 'local'}…`, 'warning'); await controller.setEnabled(false); return; } ui.feedback('#button-feedback', 'Comprobando sensores, calibración, neutral, API, WSS y dispositivo…', 'pending'); if (operationMode === MODES.REMOTE_COMMANDS) { const reasons = remoteReadinessReasons(); if (reasons.length) { ui.feedback('#button-feedback', `Control remoto bloqueado: ${reasons.join(', ')}.`, 'warning'); return; } } const enabled = controller.setEnabled(true); ui.feedback('#button-feedback', enabled ? operationMode === MODES.REMOTE_COMMANDS ? 'Control remoto habilitado; los gestos confirmados se registrarán en RDS.' : 'Control local habilitado; mueve el teléfono sin mantener presionado el botón.' : 'Control bloqueado; confirma sensores, calibración y neutral.', enabled ? 'success' : 'warning'); }); }
 function setupSimulator() { for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.addEventListener('input', () => { const value = Number(input.value); if (id === 'accel') syntheticValues.acceleration.y = value; else syntheticValues[id] = value; ui.text(`#sim-${id}-output`, `${value}${id === 'accel' ? ' m/s²' : '°'}`); if (simulatorActive) simulatorSample(); }); } document.querySelector('#btn-sim-toggle').addEventListener('click', () => setSimulatorActive(!simulatorActive)); document.querySelector('#btn-sim-neutral').addEventListener('click', () => { syntheticValues = { alpha: 0, beta: 0, gamma: 0, acceleration: { x: 0, y: 0, z: 0 } }; for (const id of ['alpha', 'beta', 'gamma', 'accel']) { const input = document.querySelector(`#sim-${id}`); input.value = 0; ui.text(`#sim-${id}-output`, `0${id === 'accel' ? ' m/s²' : '°'}`); } simulatorSample(); }); const shake = (value) => { if (!simulatorActive) return; syntheticValues.acceleration.y = value; simulatorSample(); setTimeout(() => { syntheticValues.acceleration.y = 0; simulatorSample(); }, 150); }; document.querySelector('#btn-shake-up').addEventListener('click', () => shake(8)); document.querySelector('#btn-shake-down').addEventListener('click', () => shake(-8)); }
 function stopForLifecycle(reason) { sensor.stop(reason); controller.critical(reason); }
 function setupEvents() {
@@ -252,23 +431,27 @@ function setupEvents() {
   });
   document.querySelector('#btn-calibrate').addEventListener('click', calibrate);
   document.querySelector('#btn-stop').addEventListener('click', () => {
-    ui.feedback('#button-feedback', 'DETENER solicitado; desarmando control local…', 'warning');
-    void controller.stop('DETENER manual', true).then(() => ui.feedback('#button-feedback', 'DETENER aplicado localmente; no enviado.', 'success'));
+    ui.feedback('#button-feedback', `DETENER solicitado; desarmando control ${operationMode === MODES.REMOTE_COMMANDS ? 'remoto' : 'local'}…`, 'warning');
+    void controller.stop('DETENER manual', true).then(() => ui.feedback('#button-feedback', operationMode === MODES.REMOTE_COMMANDS ? 'DETENER registrado por REST si la respuesta fue válida; no confirma parada física.' : 'DETENER aplicado localmente; no enviado.', 'success'));
   });
   document.querySelectorAll('[data-command-code]').forEach((button) => button.addEventListener('click', async () => {
     const code = Number(button.dataset.commandCode);
     const name = button.textContent.trim();
     ui.feedback('#button-feedback', `${name}: comprobando habilitación…`, 'pending');
     const accepted = await controller.requestButton(code);
-    ui.feedback('#button-feedback', accepted ? `${name}: aceptado localmente; no enviado.` : `${name}: bloqueado; habilita el control local y confirma neutral.`, accepted ? 'success' : 'warning');
+    ui.feedback('#button-feedback', accepted ? operationMode === MODES.REMOTE_COMMANDS ? `${name}: REST aceptado; esperando WSS, sin confirmación física.` : `${name}: aceptado localmente; no enviado.` : `${name}: bloqueado; habilita el control y confirma neutral.`, accepted ? 'success' : 'warning');
   }));
   document.querySelector('#btn-clear-log').addEventListener('click', () => { log.clear(); document.querySelector('#event-log').replaceChildren(); });
   document.querySelector('#btn-public-diagnostic').addEventListener('click', async () => { api.setRemoteEnabled(true); ui.feedback('#remote-feedback', 'Ejecutando GET /health y GET /health/db; no requiere credenciales.', 'pending'); await connectivity.check({ allowRemote: true }); ui.text('#login-message', 'Diagnóstico HTTPS habilitado por acción explícita; inicia sesión solo con tus credenciales.'); });
   document.querySelector('#login-form').addEventListener('submit', async (event) => { event.preventDefault(); if (session.isAuthenticated()) { await endRemoteSession(); return; } const email = document.querySelector('#login-email').value.trim(); const password = document.querySelector('#login-password').value; if (!email || !password) { ui.feedback('#remote-feedback', 'Escribe correo y contraseña para iniciar el diagnóstico autenticado.', 'warning'); return; } const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true; ui.feedback('#remote-feedback', 'Iniciando sesión; la contraseña no se registra.', 'pending'); try { await beginRemoteSession(email, password); } finally { document.querySelector('#login-password').value = ''; button.disabled = false; } });
-  document.querySelector('#vehicle-select').addEventListener('change', async (event) => { const vehicleId = Number(event.target.value); const vehicle = [...event.target.options].find((option) => Number(option.value) === vehicleId); if (!session.isAuthenticated() || !vehicle) { event.target.value = String(CONFIG.vehicleId); controller.critical('Cambio de vehículo requiere sesión autorizada'); return; } observer.setVehicle(vehicleId); await loadRemoteVehicle({ id_vehiculo: vehicleId, vehiculo_nombre: vehicle.textContent }); observer.connect(); });
+  document.querySelector('#operation-mode').addEventListener('change', async (event) => { event.target.disabled = true; await switchOperationMode(event.target.value); event.target.disabled = false; });
+  document.querySelector('#remote-device-confirm').addEventListener('change', (event) => { deviceDeclaredDisconnected = Boolean(event.target.checked) && deviceStatus !== 'CONNECTED' && deviceStatus !== 'READY'; if (deviceDeclaredDisconnected) setDeviceStatus('DECLARED_DISCONNECTED', 'Declaración local; no equivale a telemetría física.'); else setDeviceStatus('UNKNOWN', 'Sin declaración de desconexión.'); });
+  document.querySelector('#btn-copy-wss').addEventListener('click', copyWssUrl);
+  document.querySelector('#btn-safe-close').addEventListener('click', safeCloseRemoteTest);
+  document.querySelector('#vehicle-select').addEventListener('change', async (event) => { const vehicleId = Number(event.target.value); const vehicle = [...event.target.options].find((option) => Number(option.value) === vehicleId); if (!session.isAuthenticated() || !vehicle) { event.target.value = String(CONFIG.vehicleId); controller.critical('Cambio de vehículo requiere sesión autorizada'); return; } if (operationMode === MODES.REMOTE_COMMANDS) await safetyShutdown('Cambio de vehículo', { sendStop: true }); remoteResourcesReady = false; observer.setVehicle(vehicleId); await loadRemoteVehicle({ id_vehiculo: vehicleId, vehiculo_nombre: vehicle.textContent }); observer.connect(); });
   window.addEventListener('blur', () => controller.critical('Pérdida de foco'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopForLifecycle('Página oculta'); });
   window.addEventListener('pagehide', () => stopForLifecycle('Página cerrada'));
 }
 
-setupLocalEnableButton(); setupSimulator(); setupEvents(); updateAuthUI(); connectivity.check({ allowRemote: false }); observer.connect(); controller.setContext({ sensorActive: true, calibrated: false, neutral: false }); simulatorSample(); writeLog('info', 'IoT Motion Lab iniciado en modo local; diagnósticos remotos requieren acción explícita');
+setupLocalEnableButton(); setupSimulator(); setupEvents(); updateAuthUI(); updateOperationUI(); connectivity.check({ allowRemote: false }); observer.connect(); controller.setContext({ sensorActive: true, calibrated: false, neutral: false }); simulatorSample(); writeLog('info', 'IoT Motion Lab iniciado en modo local; diagnósticos remotos requieren acción explícita');

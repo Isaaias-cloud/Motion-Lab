@@ -1,8 +1,8 @@
-# Estado actual — ES-05.1
+# Estado actual — ES-05.2
 
-**Fecha:** 2026-12-03
-**Fase:** ES-05.1 preparada localmente; validación autenticada de usuario y WSS de producción pendiente
-**Modo:** simulación local; transporte remoto bloqueado
+**Fecha:** 2026-12-04
+**Fase:** ES-05.2 preparada localmente; prueba remota manual pendiente de ejecución por el usuario
+**Modo:** simulación local por defecto; modo remoto explícito sin carrito
 **Hardware:** no conectado
 **Producción:** solo se intentaron GET públicos de diagnóstico; sin autenticación, escrituras ni WSS
 
@@ -17,7 +17,11 @@
 - Máquina de estados segura con habilitación local explícita por pulsación; la variante mantenida queda disponible para el modo físico futuro.
 - STOP local prioritario.
 - Catálogo local explícitamente simulado.
-- REST/WSS preparados mediante habilitación diagnóstica explícita, con tokens únicamente en memoria y flags separados para diagnóstico, observación y escritura.
+- REST/WSS preparados mediante habilitación diagnóstica explícita, con tokens únicamente en memoria y flags separados para diagnóstico y escritura.
+- Modalidad remota sin carrito: exige sesión, vehículo autorizado, catálogo real, API/WSS disponibles, sensores reales calibrados, neutral, declaración de dispositivo apagado y habilitación explícita.
+- Adaptador REST registra comandos iniciales y DETENER con `id_comando` real, `conectado:false` y origen controlado; no genera renovaciones ni colas.
+- La UI correlaciona REST/WSS por vehículo, `id_comando`, `codigo`, `origen` y ventana temporal, mostrando que la correlación no es inequívoca sin identificador de solicitud.
+- Cierre seguro visible: deshabilita control, espera solicitudes, registra DETENER, consulta estado final y advierte que DETENER registrado no prueba parada física.
 - Cliente WSS observador usa JWT de usuario, filtra vehículo/evento, no usa `device_token`, reconecta cierres recuperables y trata 4401/4403 con renovación de sesión.
 - La sesión consulta identidad, vehículos autorizados, catálogo real, estado e historial; los recursos se mantienen separados de la simulación local.
 - La interfaz distingue API, RDS, WSS, identidad, catálogo, estado declarado del dispositivo, historial, último evento WSS y modo simulado.
@@ -38,13 +42,14 @@
 - Corrección de la base CSS de orientación: beta y gamma invierten su sentido visual sin cambiar alpha.
 - Pruebas unitarias e integración aisladas.
 
-## Pendiente de ES-05.1
+## Pendiente de ES-05.2
 
 - Validación en teléfono Android/iOS real.
 - Nueva confirmación física de signos beta, gamma y alpha después de la corrección.
 - Validación de permisos en navegadores reales.
 - Medición de sensibilidad y frecuencia de eventos.
-- El diagnóstico REST/WSS real requiere acción explícita del usuario y credenciales introducidas en el formulario; las pruebas automatizadas usan adaptadores falsos.
+- Prueba manual del usuario desde HTTPS con login, selección de vehículo, catálogo real, API/WSS, sensores y dispositivo apagado.
+- Confirmación del usuario de recepción de `nuevo_movimiento` en Postman y de la respuesta REST 201; no implica movimiento físico.
 - Confirmación visual desde el teléfono de alpha, beta, gamma y rotaciones combinadas.
 - Confirmación desde el teléfono de la secuencia activar sensores → calibrar → habilitar → gesto sin mantener pulsado → deshabilitar.
 - Validación física de AVANZAR/RETROCEDER, pala izquierda/derecha y sacudidas horizontal/vertical.
@@ -53,17 +58,18 @@
 
 ## No realizado
 
-- Nueva sesión autenticada desde el teléfono y observación WSS de producción.
-- Comandos remotos, renovaciones, `demo-remota`, `device_token` y handshake de hardware.
+- Prueba remota manual y escritura real derivada de las APIs, aún no ejecutadas por Codex.
+- Renovaciones, `demo-remota`, `device_token` y handshake de hardware.
 - Acceso directo a RDS/AWS, cambios de CORS, Caddy, EC2, firmware o hardware.
 - Git push o publicación.
 
-## Verificación ES-05.1
+## Verificación ES-05.2
 
-- Suite automatizada: 54 pruebas aprobadas; se conservaron las 49 previas y se agregaron regresiones de auth, catálogo, redacción, bloqueo remoto y WSS.
+- Suite automatizada: 60 pruebas aprobadas; se conservaron las 54 previas y se agregaron regresiones de transporte REST remoto simulado, serialización, timeout, DETENER, códigos bloqueados y ausencia de confirmación física.
 - `npm run check`: aprobado.
 - Teléfono Android/iOS real: el usuario reportó como aprobados los diez comandos 0,1,2,3,4,5,6,8,9,10; 12 y 13 no se activaron durante su prueba. Los modos ES-04.6 aún no se han validado físicamente.
 - Precisión absoluta/magnética: no garantizada por el navegador.
-- Endpoints públicos de producción: no verificables desde este entorno; las solicitudes HTTPS expiraron por resolución/conectividad externa. No se usaron credenciales ni se ejecutaron escrituras.
-- WSS de producción: no probado; únicamente se probó el adaptador con WebSocket falso.
+- El usuario reportó DNS, `/health`, `/health/db`, login y WSS de producción correctos; Codex no repitió login, WSS ni POST de comando durante la implementación.
+- El backend local confirma que los comandos sin dispositivo se registran y se publican a clientes WSS con entrega falsa; no se reproducen automáticamente al reconectar el hardware.
+- No hay firmware definitivo disponible en los proyectos inspeccionados; la seguridad ante reconexión física no puede garantizarse desde el frontend.
 - Hardware y movimiento físico: no conectados ni verificados.

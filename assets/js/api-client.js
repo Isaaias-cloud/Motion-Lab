@@ -18,6 +18,7 @@ export class ApiClient {
   }
 
   setRemoteEnabled(value) { this.allowRemote = Boolean(value); return this.allowRemote; }
+  setCommandsEnabled(value) { this.allowCommands = Boolean(value); return this.allowCommands; }
   requireRemote(operation) { if (!this.allowRemote) throw new ApiError(`${operation} remoto bloqueado: requiere habilitación diagnóstica explícita`); }
 
   async request(path, { method = 'GET', body, auth = true, signal } = {}) {
@@ -54,7 +55,8 @@ export class ApiClient {
   async history(vehicleId) { this.requireRemote('Consulta de historial'); return this.request(`/vehiculos/${encodeURIComponent(vehicleId)}/historial`); }
 
   async sendCommand(vehicleId, { id_comando, conectado, origen } = {}, options = {}) {
-    if (!this.allowCommands) throw new ApiError('Escrituras remotas bloqueadas permanentemente en ES-05.1');
+    if (!this.allowRemote) throw new ApiError('Escrituras remotas bloqueadas: requieren sesión diagnóstica habilitada');
+    if (!this.allowCommands) throw new ApiError('Escrituras remotas bloqueadas: habilita explícitamente la prueba remota');
     if (!Number.isInteger(Number(id_comando)) || Number(id_comando) <= 0 || typeof conectado !== 'boolean' || typeof origen !== 'string' || !origen.trim()) {
       throw new ApiError('Cuerpo de comando inválido');
     }
@@ -63,8 +65,40 @@ export class ApiClient {
 }
 
 export class RemoteCommandAdapter {
-  constructor({ api, enabled = CONFIG.remoteCommandsEnabled } = {}) { this.api = api; this.enabled = Boolean(enabled); }
-  sendInitial() { if (!this.enabled) return Promise.reject(new ApiError('Transporte remoto bloqueado permanentemente en ES-05.1')); return this.api.sendCommand(...arguments); }
-  sendRenewal() { if (!this.enabled) return Promise.reject(new ApiError('Renovación remota bloqueada permanentemente en ES-05.1')); return this.api.sendCommand(...arguments); }
-  sendStop() { if (!this.enabled) return Promise.reject(new ApiError('STOP remoto bloqueado permanentemente en ES-05.1')); return this.api.sendCommand(...arguments); }
+  constructor({ api, enabled = CONFIG.remoteCommandsEnabled, onLifecycle = () => {}, onError = () => {} } = {}) { this.api = api; this.enabled = Boolean(enabled); this.deviceConnected = false; this.onLifecycle = onLifecycle; this.onError = onError; }
+  setEnabled(value) { this.enabled = Boolean(value); return this.enabled; }
+  setDeviceConnected(value) { this.deviceConnected = Boolean(value); return this.deviceConnected; }
+  async sendInitial({ command, vehicleId = CONFIG.vehicleId, source = 'gesture', signal } = {}) {
+    if (!this.enabled) throw new ApiError('Transporte remoto bloqueado: prueba remota no habilitada');
+    if (this.api.allowRemote === false) throw new ApiError('Transporte remoto requiere sesión diagnóstica habilitada');
+    if (this.deviceConnected) throw new ApiError('Transporte remoto bloqueado: dispositivo conectado');
+    const origin = source === 'button' ? 'BOTON' : 'GESTO';
+    this.onLifecycle({ phase: 'request-start', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: origin });
+    try {
+      const response = await this.api.sendCommand(vehicleId, { id_comando: command?.id_comando, conectado: false, origen: origin }, { signal });
+      if (!validateCommandResponse(response, command?.id_comando)) throw new ApiError('Respuesta REST de comando inválida');
+      this.onLifecycle({ phase: 'response', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: origin, response });
+      return { ok: true, remote: true, httpStatus: 201, ...response };
+    } catch (error) {
+      this.onLifecycle({ phase: 'failure', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: origin, status: error?.status ?? 0 });
+      this.onError(error);
+      throw error;
+    }
+  }
+  sendRenewal() { return Promise.reject(new ApiError('Renovación de movimiento remoto no implementada en ES-05.2')); }
+  async sendStop({ command, vehicleId = CONFIG.vehicleId, signal } = {}) {
+    if (!this.enabled) throw new ApiError('STOP remoto no disponible: prueba remota no habilitada');
+    if (this.api.allowRemote === false) throw new ApiError('STOP remoto requiere sesión diagnóstica habilitada');
+    this.onLifecycle({ phase: 'request-start', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: 'DETENER' });
+    try {
+      const response = await this.api.sendCommand(vehicleId, { id_comando: command?.id_comando, conectado: false, origen: 'DETENER' }, { signal });
+      if (!validateCommandResponse(response, command?.id_comando)) throw new ApiError('Respuesta REST de DETENER inválida');
+      this.onLifecycle({ phase: 'response', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: 'DETENER', response });
+      return { ok: true, remote: true, httpStatus: 201, ...response };
+    } catch (error) {
+      this.onLifecycle({ phase: 'failure', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: 'DETENER', status: error?.status ?? 0 });
+      this.onError(error);
+      throw error;
+    }
+  }
 }
