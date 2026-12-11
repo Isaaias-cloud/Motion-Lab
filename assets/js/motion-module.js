@@ -75,6 +75,36 @@ export function createMotionModule({ mode = 'independent', services = null, inde
 
     setStatus(message) { statusText(this.root, '[data-motion-status]', message); options.onStatus?.(message); this.renderDebug(); },
 
+    armingRequirements() {
+      const ageMs = Number(this.lastSample?.ageMs ?? this.sensor?.diagnostics?.()?.sampleAgeMs ?? Infinity);
+      const recent = this.lastSample?.valid === true && this.lastSample?.stale !== true && ageMs <= CONFIG.sensorStaleMs;
+      return {
+        sensorsActive: Boolean(this.active && this.sensorsActive && this.sensor?.active),
+        readingValid: this.lastSample?.valid === true,
+        readingRecent: recent,
+        ageMs,
+        calibrated: Boolean(this.calibration),
+        neutralStable: Boolean(this.controller?.neutral),
+        controllerReady: Boolean(this.controller?.orientationReady),
+        controllerEnabled: this.mode === 'independent' || Boolean(this.controller?.remoteEnabled),
+      };
+    },
+
+    armingBlockReason() {
+      const requirements = this.armingRequirements();
+      if (!requirements.sensorsActive) return 'sensores no activos';
+      if (this.lastSample?.stale || !requirements.readingRecent) {
+        if (Number.isFinite(requirements.ageMs) && requirements.ageMs > CONFIG.sensorStaleMs) return `lectura atrasada (${Math.round(requirements.ageMs)} ms)`;
+      }
+      if (!requirements.readingValid) return 'esperando lectura válida';
+      if (!requirements.calibrated) return 'calibración pendiente';
+      if (!requirements.neutralStable) return 'neutral todavía no estable';
+      if (!requirements.controllerReady) return `orientación no lista${this.controller?.orientationBlockReason ? `: ${this.controller.orientationBlockReason}` : ''}`;
+      if (!requirements.controllerEnabled) return 'controlador no habilitado';
+      if (!this.controller?.armed && !this.autoArmPending) return 'rearme automático pendiente';
+      return '';
+    },
+
     renderState(state = {}) {
       const labels = {
         [STATES.DISARMED]: 'Desarmado',
@@ -99,7 +129,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         sensorsActive: this.sensorsActive,
         sensor: this.sensor?.diagnostics?.() ?? null,
         calibration: this.calibration ? { valid: true, sampleCount: this.sampleHistory.length, neutral: this.calibration.neutral } : { valid: false, sampleCount: this.sampleHistory.length },
-        arming: { armed: Boolean(this.controller?.armed), pending: this.autoArmPending, reason: this.armingReason },
+        arming: { armed: Boolean(this.controller?.armed), pending: this.autoArmPending, reason: this.armingReason, blockReason: this.armingBlockReason(), requirements: this.armingRequirements() },
         lastSample: this.lastSample,
         lastOrientation: this.lastSample?.orientation ?? null,
         movement: this.lastCommand,
@@ -118,7 +148,8 @@ export function createMotionModule({ mode = 'independent', services = null, inde
     tryAutoArm(reason = 'Neutral válida') {
       if (!this.active || !this.sensorsActive || !this.calibration || !this.autoArmPending) return false;
       const armed = this.controller.setEnabled(true);
-      this.armingReason = armed ? `Armado automático: ${reason}` : `Armado bloqueado: ${this.controller.lastCriticalReason ?? 'faltan precondiciones'}`;
+      const blockReason = this.controller.lastCriticalReason ?? this.armingBlockReason() ?? 'faltan precondiciones';
+      this.armingReason = armed ? `Armado automático: ${reason}` : `Armado bloqueado: ${blockReason}`;
       if (armed) {
         this.autoArmPending = false;
         this.setStatus('Armado automáticamente; espera una inclinación válida');
@@ -295,7 +326,8 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         this.orientationEngine?.reset();
         this.shakeEngine?.reset();
         this.lastSample = sample;
-        this.armingReason = sample?.reason ?? 'Lectura inválida; control desarmado';
+        if (this.calibration && this.sensorsActive) this.autoArmPending = true;
+        this.armingReason = `Armado bloqueado: ${sample?.stale ? `lectura atrasada${sample?.ageMs != null ? ` (${Math.round(sample.ageMs)} ms)` : ''}` : sample?.reason ?? 'lectura inválida'}`;
         this.updateCalibrationControl();
         this.renderDebug();
         return;
