@@ -10,7 +10,7 @@ export const ORIENTATION_MODES = Object.freeze({
 
 function validSample(sample) {
   return Boolean(sample)
-    && finite(sample.alpha) && finite(sample.beta) && finite(sample.gamma)
+    && finite(sample.beta) && finite(sample.gamma)
     && finite(sample.screenAngle);
 }
 
@@ -65,6 +65,11 @@ export class OrientationModeEngine {
 
   targetForAlpha(alpha) {
     const p = this.params;
+    if (!finite(alpha)) {
+      if (this.mode === ORIENTATION_MODES.VERTICAL) return ORIENTATION_MODES.VERTICAL;
+      if (this.mode === ORIENTATION_MODES.HORIZONTAL && this.horizontalReference) return ORIENTATION_MODES.HORIZONTAL;
+      return null;
+    }
     const horizontal = alpha >= p.horizontalAlphaMin && alpha <= p.horizontalAlphaMax;
     const horizontalWithHysteresis = alpha >= p.horizontalAlphaMin - p.hysteresisDegrees
       && alpha <= p.horizontalAlphaMax + p.hysteresisDegrees;
@@ -90,7 +95,7 @@ export class OrientationModeEngine {
   horizontalRelative(sample) {
     if (!this.horizontalReference) return null;
     return {
-      alpha: sample.alpha - this.horizontalReference.alpha,
+      alpha: finite(sample.alpha) && finite(this.horizontalReference.alpha) ? sample.alpha - this.horizontalReference.alpha : null,
       beta: sample.beta - this.horizontalReference.beta,
       gamma: sample.gamma - this.horizontalReference.gamma,
       horizontalGamma: sample.gamma,
@@ -102,7 +107,8 @@ export class OrientationModeEngine {
   isNeutral(mode, relative, sample) {
     const p = this.params;
     if (mode === ORIENTATION_MODES.VERTICAL) {
-      return Math.abs(relative.alpha) <= p.verticalAlphaMax
+      const alphaNeutral = !finite(relative.alpha) || Math.abs(relative.alpha) <= p.verticalAlphaMax;
+      return alphaNeutral
         && Math.abs(relative.beta) <= p.neutralTiltDegrees
         && Math.abs(relative.gamma) <= p.neutralTiltDegrees;
     }

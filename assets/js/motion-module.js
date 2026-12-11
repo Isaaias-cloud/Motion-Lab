@@ -70,6 +70,8 @@ export function createMotionModule({ mode = 'independent', services = null, inde
     lastPublication: 'Sin publicación',
     lastSample: null,
     lastCommand: null,
+    autoArmPending: false,
+    armingReason: 'Pendiente de sensores y calibración',
 
     setStatus(message) { statusText(this.root, '[data-motion-status]', message); options.onStatus?.(message); this.renderDebug(); },
 
@@ -96,11 +98,33 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         active: this.active,
         sensorsActive: this.sensorsActive,
         sensor: this.sensor?.diagnostics?.() ?? null,
-        calibration: this.calibration ? { valid: true, sampleCount: this.sampleHistory.length } : { valid: false, sampleCount: this.sampleHistory.length },
+        calibration: this.calibration ? { valid: true, sampleCount: this.sampleHistory.length, neutral: this.calibration.neutral } : { valid: false, sampleCount: this.sampleHistory.length },
+        arming: { armed: Boolean(this.controller?.armed), pending: this.autoArmPending, reason: this.armingReason },
+        lastSample: this.lastSample,
         lastOrientation: this.lastSample?.orientation ?? null,
         movement: this.lastCommand,
         publication: this.lastPublication,
       };
+    },
+
+    updateCalibrationControl() {
+      const button = this.root?.querySelector('[data-motion-calibrate]');
+      if (!button) return;
+      const recent = this.lastSample?.valid === true && this.lastSample.stale !== true && Number(this.lastSample.ageMs ?? Infinity) <= CONFIG.sensorStaleMs;
+      button.disabled = !(this.sensorsActive && recent && this.sampleHistory.length >= 12);
+      button.title = button.disabled ? 'Activa sensores y espera 12 lecturas válidas y recientes.' : 'Calibrar la posición neutral actual.';
+    },
+
+    tryAutoArm(reason = 'Neutral válida') {
+      if (!this.active || !this.sensorsActive || !this.calibration || !this.autoArmPending) return false;
+      const armed = this.controller.setEnabled(true);
+      this.armingReason = armed ? `Armado automático: ${reason}` : `Armado bloqueado: ${this.controller.lastCriticalReason ?? 'faltan precondiciones'}`;
+      if (armed) {
+        this.autoArmPending = false;
+        this.setStatus('Armado automáticamente; espera una inclinación válida');
+      }
+      this.renderDebug();
+      return armed;
     },
 
     renderDebug() {
@@ -117,7 +141,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         <div class="motion-module__heading"><div><p class="eyebrow mb-1">MOTION LAB · CONTROL INTEGRADO</p><h2 class="motion-module__title">Control por movimiento</h2></div><span data-motion-status role="status" aria-live="polite">Sensores apagados</span></div>
         <div class="motion-module__actions">
           <button class="btn btn-sm btn-outline-info" data-motion-sensors type="button">Activar sensores</button>
-          <button class="btn btn-sm btn-outline-secondary" data-motion-calibrate type="button">Calibrar neutral</button>
+          <button class="btn btn-sm btn-outline-secondary" data-motion-calibrate type="button" disabled>Calibrar neutral</button>
           <button class="btn btn-sm btn-outline-danger" data-motion-stop type="button">DETENER</button>
         </div>
         <p class="motion-module__detail" data-motion-permission>Permisos bajo demanda; no se solicitan al cambiar de modalidad.</p>
@@ -191,6 +215,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       this.root.querySelector('[data-motion-stop]').addEventListener('click', () => { void this.stop('DETENER Motion', { explicit: true }); });
       if (mode === 'integrated') this.eventUnsubscribe = services.eventBus.subscribe('*', (event) => this.handleHostEvent(event));
       this.mounted = true;
+      this.updateCalibrationControl();
       this.controller.setContext({ sensorActive: false, calibrated: false, neutral: false });
       this.renderDebug();
       return this;
@@ -227,17 +252,26 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       this.controller.setContext({ sensorActive: ok, calibrated: Boolean(this.calibration), neutral: false });
       statusText(this.root, '[data-motion-permission]', ok ? 'Sensores activos; calibra una posición neutral estable.' : 'Sensores no disponibles o permiso denegado.');
       statusText(this.root, '[data-motion-sensors]', ok ? 'Desactivar sensores' : 'Activar sensores');
+      this.updateCalibrationControl();
       return ok;
     },
 
     async disableSensors(reason = 'Sensores desactivados') {
       this.sensor?.stop(reason);
       this.sensorsActive = false;
+      this.calibration = null;
+      this.sampleHistory = [];
+      this.autoArmPending = false;
+      this.armingReason = 'Sensores desactivados; calibración reiniciada';
+      this.modeEngine?.reset();
+      this.orientationEngine?.reset();
+      this.shakeEngine?.reset();
       if (this.controller) {
         this.controller.critical(reason);
-        this.controller.setContext({ sensorActive: false, calibrated: Boolean(this.calibration), neutral: false });
+        this.controller.setContext({ sensorActive: false, calibrated: false, neutral: false });
       }
       statusText(this.root, '[data-motion-sensors]', 'Activar sensores');
+      this.updateCalibrationControl();
       return true;
     },
 
@@ -246,6 +280,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       this.setStatus(labels[state.state] ?? state.state ?? 'Estado de sensores');
       if (state.reason) statusText(this.root, '[data-motion-permission]', state.reason);
       options.onSensorStatus?.(state);
+      this.updateCalibrationControl();
       this.renderDebug();
     },
 
@@ -255,12 +290,15 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         this.orientationEngine?.reset();
         this.shakeEngine?.reset();
         this.lastSample = sample;
+        this.armingReason = sample?.reason ?? 'Lectura inválida; control desarmado';
+        this.updateCalibrationControl();
         this.renderDebug();
         return;
       }
       this.lastSample = { ...sample, orientation: sample.orientation ? { ...sample.orientation } : null };
       this.sampleHistory.push(sample.orientation);
       if (this.sampleHistory.length > 80) this.sampleHistory.shift();
+      this.updateCalibrationControl();
       if (!this.calibration) {
         statusText(this.root, '[data-motion-permission]', 'Lecturas recibidas; reúne una posición neutral y calibra.');
         return;
@@ -294,20 +332,25 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       }
       const neutral = orientation.code === 0 && orientation.stable === true && !shake.busy;
       this.controller.setContext({ sensorActive: this.sensorsActive, calibrated: true, neutral });
+      if (neutral) this.tryAutoArm('neutral estable');
       statusText(this.root, '[data-motion-candidate]', orientation.candidateName ?? 'Neutral');
       this.renderDebug();
     },
 
     calibrate() {
+      if (!this.sensorsActive) { this.armingReason = 'Calibración bloqueada: sensores apagados'; this.setStatus(this.armingReason); return false; }
+      if (!this.lastSample?.valid || this.lastSample.stale || this.sampleHistory.length < 12) { this.armingReason = 'Calibración bloqueada: espera 12 lecturas válidas y recientes'; this.setStatus(this.armingReason); this.updateCalibrationControl(); return false; }
       const result = neutralStats(this.sampleHistory, { minSamples: 12 });
-      if (!result.valid) { this.setStatus(`Calibración rechazada: ${result.reason}`); return false; }
+      if (!result.valid) { this.armingReason = `Calibración rechazada: ${result.reason}`; this.setStatus(this.armingReason); return false; }
       this.calibration = { neutral: result.neutral };
+      this.autoArmPending = true;
       this.orientationEngine.reset();
       this.shakeEngine.reset();
       this.modeEngine.setVerticalReference(result.neutral);
       this.controller.setOrientationReady(true, 'Modo vertical calibrado');
       this.controller.setContext({ sensorActive: this.sensorsActive, calibrated: true, neutral: true });
       this.setStatus(`Neutral calibrada · ${result.count} muestras`);
+      this.tryAutoArm('neutral calibrada');
       this.renderDebug();
       return true;
     },
@@ -317,7 +360,12 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       if (!this.controller) return false;
       const result = await this.controller.stop(reason, explicit, { force: true });
       this.lastPublication = `DETENER ${result ? 'procesado' : 'rechazado'}`;
+      if (explicit && this.calibration && this.sensorsActive) {
+        this.autoArmPending = true;
+        this.armingReason = 'DETENER recibido; espera neutral estable antes de reanudar';
+      }
       this.setStatus(reason);
+      this.renderDebug();
       return result;
     },
 

@@ -9,7 +9,7 @@ export const CALIBRATION_DEFAULTS = Object.freeze({
 
 export function validOrientation(sample) {
   return Boolean(sample)
-    && finite(sample.alpha) && finite(sample.beta) && finite(sample.gamma)
+    && finite(sample.beta) && finite(sample.gamma)
     && finite(sample.screenAngle);
 }
 
@@ -19,10 +19,11 @@ export function neutralStats(samples, options = {}) {
   if (valid.length < params.minSamples) {
     return { valid: false, reason: `Se requieren ${params.minSamples} muestras válidas`, count: valid.length };
   }
-  const alpha = meanCircularDegrees(valid.map((sample) => sample.alpha));
+  const alphaValues = valid.filter((sample) => finite(sample.alpha)).map((sample) => sample.alpha);
+  const alpha = alphaValues.length ? meanCircularDegrees(alphaValues) : null;
   const beta = valid.reduce((sum, sample) => sum + sample.beta, 0) / valid.length;
   const gamma = valid.reduce((sum, sample) => sum + sample.gamma, 0) / valid.length;
-  const alphaSpread = Math.max(...valid.map((sample) => Math.abs(circularDifferenceDegrees(sample.alpha, alpha))));
+  const alphaSpread = alpha !== null && alphaValues.length ? Math.max(...alphaValues.map((value) => Math.abs(circularDifferenceDegrees(value, alpha)))) : 0;
   const betaSpread = Math.max(...valid.map((sample) => Math.abs(sample.beta - beta)));
   const gammaSpread = Math.max(...valid.map((sample) => Math.abs(sample.gamma - gamma)));
   const variance = Math.max(
@@ -46,7 +47,7 @@ export function relativeOrientation(sample, calibration) {
   if (!validOrientation(sample) || !calibration?.neutral) return null;
   if (sample.screenAngle !== calibration.neutral.screenAngle) return { ambiguous: true, reason: 'Cambió la orientación de pantalla' };
   return {
-    alpha: circularDifferenceDegrees(sample.alpha, calibration.neutral.alpha),
+    alpha: finite(sample.alpha) && finite(calibration.neutral.alpha) ? circularDifferenceDegrees(sample.alpha, calibration.neutral.alpha) : null,
     beta: sample.beta - calibration.neutral.beta,
     gamma: sample.gamma - calibration.neutral.gamma,
     screenAngle: sample.screenAngle,

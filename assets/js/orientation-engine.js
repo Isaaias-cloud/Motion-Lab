@@ -44,20 +44,20 @@ export class OrientationEngine {
   }
 
   evaluate(relative, { sample = null, mode = this.mode } = {}) {
-    if (!relative || relative.ambiguous || !finite(relative.alpha) || !finite(relative.beta) || !finite(relative.gamma)) {
+    if (!relative || relative.ambiguous || !finite(relative.beta) || !finite(relative.gamma)) {
       return { code: 0, name: NAMES[0], reason: relative?.reason ?? 'Lectura ambigua' };
     }
     const p = this.params;
     if (mode === 'HORIZONTAL') return this.evaluateHorizontal(relative, sample);
     const beta = relative.beta * p.betaForwardSign;
     const gamma = relative.gamma * p.gammaRightSign;
-    const alpha = relative.alpha * p.alphaRightSign;
+    const alpha = finite(relative.alpha) ? relative.alpha * p.alphaRightSign : null;
     const tiltLimit = (this.lastStableCode === 0 ? p.deadZoneTilt : Math.max(0, p.deadZoneTilt - p.hysteresis));
     const rotationLimit = (this.lastStableCode === 0 ? p.deadZoneRotation : Math.max(0, p.deadZoneRotation - p.hysteresis));
-    const rotationActive = Math.abs(alpha) > rotationLimit;
+    const rotationActive = finite(alpha) && Math.abs(alpha) > rotationLimit;
     const betaActive = Math.abs(beta) > tiltLimit;
     const gammaActive = Math.abs(gamma) > tiltLimit;
-    const alphaCode = alpha > 0 ? 10 : 9;
+    const alphaCode = finite(alpha) ? (alpha > 0 ? 10 : 9) : null;
     const gammaCode = gamma > 0 ? 10 : 9;
     if (betaActive && (gammaActive || rotationActive)) return { code: 0, name: NAMES[0], reason: 'Conflicto entre ejes de inclinación y pala' };
     if (betaActive || gammaActive) {

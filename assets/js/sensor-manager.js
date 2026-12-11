@@ -24,12 +24,15 @@ export class SensorManager {
     this.filteredAccelerationIncludingGravity = null;
     this.lastEventAt = 0;
     this.orientationEvents = 0;
+    this.orientationAbsoluteEvents = 0;
     this.motionEvents = 0;
     this.lastOrientationEvent = null;
     this.lastMotionEvent = null;
+    this.lastRejection = null;
     this.lastStatus = { state: 'inactive' };
     this.watchdog = null;
-    this.onOrientation = (event) => this.handleOrientation(event);
+    this.onOrientation = (event) => this.handleOrientation(event, 'deviceorientation');
+    this.onOrientationAbsolute = (event) => this.handleOrientation(event, 'deviceorientationabsolute');
     this.onMotion = (event) => this.handleMotion(event);
     this.screenListener = () => this.invalidate('Cambió la orientación de pantalla');
   }
@@ -67,6 +70,7 @@ export class SensorManager {
     }
     this.active = true;
     this.orientationTarget.addEventListener('deviceorientation', this.onOrientation, { passive: true });
+    this.orientationTarget.addEventListener('deviceorientationabsolute', this.onOrientationAbsolute, { passive: true });
     this.motionTarget.addEventListener('devicemotion', this.onMotion, { passive: true });
     this.orientationTarget.addEventListener('orientationchange', this.screenListener, { passive: true });
     this.watchdog = setInterval(() => this.checkFreshness(), CONFIG.watchdogMs);
@@ -78,6 +82,7 @@ export class SensorManager {
     if (!this.active) return;
     this.active = false;
     this.orientationTarget.removeEventListener?.('deviceorientation', this.onOrientation);
+    this.orientationTarget.removeEventListener?.('deviceorientationabsolute', this.onOrientationAbsolute);
     this.motionTarget.removeEventListener?.('devicemotion', this.onMotion);
     this.orientationTarget.removeEventListener?.('orientationchange', this.screenListener);
     if (this.watchdog !== null) clearInterval(this.watchdog);
@@ -100,36 +105,61 @@ export class SensorManager {
     this.onSample({ valid: false, reason, at: this.now(), source: 'sensor' });
   }
 
-  handleOrientation(event) {
+  eventAgeMs(event, receivedAt) {
+    const timestamp = Number(event?.timeStamp);
+    if (!finite(timestamp)) return null;
+    const age = receivedAt - timestamp;
+    return age >= 0 && age <= 60000 ? age : null;
+  }
+
+  handleOrientation(event, eventType = 'deviceorientation') {
     this.orientationEvents += 1;
-    this.lastOrientationEvent = { alpha: event?.alpha, beta: event?.beta, gamma: event?.gamma, at: this.now() };
-    const sample = { alpha: event?.alpha, beta: event?.beta, gamma: event?.gamma, screenAngle: this.screenAngle(), at: this.now() };
-    if (![sample.alpha, sample.beta, sample.gamma].every(finite)) {
-      this.emitStatus({ state: 'invalid', reason: 'Orientación nula o no finita' }); return;
+    if (eventType === 'deviceorientationabsolute') this.orientationAbsoluteEvents += 1;
+    const receivedAt = this.now();
+    const eventAgeMs = this.eventAgeMs(event, receivedAt);
+    const sample = { alpha: event?.alpha, beta: event?.beta, gamma: event?.gamma, screenAngle: this.screenAngle(), at: receivedAt, eventType, eventAgeMs };
+    const raw = { alpha: event?.alpha ?? null, beta: event?.beta ?? null, gamma: event?.gamma ?? null };
+    this.lastOrientationEvent = { type: eventType, raw, at: receivedAt, eventTimeStamp: finite(event?.timeStamp) ? Number(event.timeStamp) : null, eventAgeMs };
+    if (!finite(sample.beta) || !finite(sample.gamma)) {
+      this.lastRejection = 'Beta y gamma son necesarios; alpha puede no estar disponible.';
+      this.emitStatus({ state: 'invalid', reason: this.lastRejection, eventType }); return;
+    }
+    if (eventAgeMs !== null && eventAgeMs > CONFIG.sensorStaleMs) {
+      this.lastRejection = `Lectura de orientación atrasada (${Math.round(eventAgeMs)} ms)`;
+      this.emitStatus({ state: 'stale', reason: this.lastRejection, sampleAgeMs: eventAgeMs, eventType });
+      this.onSample({ valid: false, stale: true, ageMs: eventAgeMs, reason: this.lastRejection, at: receivedAt, source: 'sensor' });
+      return;
     }
     const previous = this.filteredOrientation;
     const factor = CONFIG.sensorFilterFactor;
     this.filteredOrientation = previous ? {
       ...sample,
-      alpha: normalizeDegrees(previous.alpha + circularDifferenceDegrees(sample.alpha, previous.alpha) * factor),
+      alpha: finite(sample.alpha)
+        ? (finite(previous.alpha) ? normalizeDegrees(previous.alpha + circularDifferenceDegrees(sample.alpha, previous.alpha) * factor) : normalizeDegrees(sample.alpha))
+        : null,
       beta: previous.beta + (sample.beta - previous.beta) * factor,
       gamma: previous.gamma + (sample.gamma - previous.gamma) * factor,
     } : sample;
     this.latestOrientation = this.filteredOrientation;
     this.lastEventAt = sample.at;
-    this.emitStatus({ state: 'reading', sampleAgeMs: 0 });
+    this.lastRejection = null;
+    this.lastOrientationEvent.valuesUsed = { ...this.filteredOrientation };
+    this.emitStatus({ state: 'reading', sampleAgeMs: 0, eventType, reason: finite(sample.alpha) ? 'Orientación completa' : 'Orientación parcial; se usan beta y gamma' });
   }
 
   handleMotion(event) {
     this.motionEvents += 1;
-    this.lastMotionEvent = { at: this.now(), hasAcceleration: finiteVector(event?.acceleration), hasAccelerationIncludingGravity: finiteVector(event?.accelerationIncludingGravity) };
+    const receivedAt = this.now();
+    const eventAgeMs = this.eventAgeMs(event, receivedAt);
+    this.lastMotionEvent = { type: 'devicemotion', at: receivedAt, eventTimeStamp: finite(event?.timeStamp) ? Number(event.timeStamp) : null, eventAgeMs, hasAcceleration: finiteVector(event?.acceleration), hasAccelerationIncludingGravity: finiteVector(event?.accelerationIncludingGravity) };
     const acceleration = event?.acceleration;
     const accelerationIncludingGravity = event?.accelerationIncludingGravity;
     const hasVector = finiteVector(acceleration) || finiteVector(accelerationIncludingGravity);
-    const now = this.now();
+    const now = receivedAt;
     const orientationAge = this.latestOrientation ? Math.max(0, now - this.latestOrientation.at) : Infinity;
-    if (!hasVector || !this.latestOrientation || orientationAge > CONFIG.sensorStaleMs) {
-      this.onSample({ valid: false, stale: Boolean(this.latestOrientation && orientationAge > CONFIG.sensorStaleMs), reason: !hasVector ? 'Aceleración ausente o inválida' : !this.latestOrientation ? 'Orientación aún no disponible' : 'Orientación atrasada', at: now, source: 'sensor' }); return;
+    if (!hasVector || eventAgeMs !== null && eventAgeMs > CONFIG.sensorStaleMs || !this.latestOrientation || orientationAge > CONFIG.sensorStaleMs) {
+      this.lastRejection = !hasVector ? 'Aceleración ausente o inválida' : eventAgeMs !== null && eventAgeMs > CONFIG.sensorStaleMs ? `Evento de movimiento atrasado (${Math.round(eventAgeMs)} ms)` : !this.latestOrientation ? 'Orientación aún no disponible' : `Orientación atrasada (${Math.round(orientationAge)} ms)`;
+      this.onSample({ valid: false, stale: Boolean(eventAgeMs !== null && eventAgeMs > CONFIG.sensorStaleMs || this.latestOrientation && orientationAge > CONFIG.sensorStaleMs), ageMs: eventAgeMs ?? orientationAge, reason: this.lastRejection, at: now, source: 'sensor' }); return;
     }
     const at = now;
     const filterVector = (vector, previous) => finiteVector(vector) ? {
@@ -142,7 +172,7 @@ export class SensorManager {
     const filteredAcceleration = this.filteredAcceleration;
     const filteredAccelerationIncludingGravity = this.filteredAccelerationIncludingGravity;
     const vertical = worldVerticalAcceleration({ acceleration: filteredAcceleration, accelerationIncludingGravity: filteredAccelerationIncludingGravity, orientation: this.latestOrientation, screenAngle: this.latestOrientation.screenAngle });
-    const sample = { valid: true, at, orientation: { ...this.latestOrientation }, acceleration: filteredAcceleration ? { ...filteredAcceleration } : null, accelerationIncludingGravity: filteredAccelerationIncludingGravity ? { ...filteredAccelerationIncludingGravity } : null, vertical, ageMs: Math.max(0, at - this.latestOrientation.at), source: 'real' };
+    const sample = { valid: true, at, orientation: { ...this.latestOrientation }, acceleration: filteredAcceleration ? { ...filteredAcceleration } : null, accelerationIncludingGravity: filteredAccelerationIncludingGravity ? { ...filteredAccelerationIncludingGravity } : null, vertical, ageMs: Math.max(0, at - this.latestOrientation.at), eventAgeMs, eventType: this.lastOrientationEvent?.type ?? 'deviceorientation', source: 'real' };
     this.latestSample = sample;
     this.lastEventAt = at;
     this.onSample(sample);
@@ -152,6 +182,7 @@ export class SensorManager {
     if (!this.active) return;
     const ageMs = this.now() - this.lastEventAt;
     if (!this.lastEventAt || ageMs > CONFIG.sensorStaleMs) {
+      this.lastRejection = `Muestras atrasadas o sensores silenciosos (${Math.round(ageMs)} ms)`;
       this.onSample({ valid: false, stale: true, ageMs, reason: 'Muestras atrasadas o sensores silenciosos', at: this.now(), source: 'sensor' });
       this.emitStatus({ state: 'stale', sampleAgeMs: ageMs });
     }
@@ -162,13 +193,22 @@ export class SensorManager {
       active: this.active,
       permission: this.permission,
       secureContext: this.secureContextProvider?.() !== false,
+      apis: {
+        orientationEvents: typeof this.orientationTarget?.addEventListener === 'function',
+        motionEvents: typeof this.motionTarget?.addEventListener === 'function',
+        orientationPermission: typeof (this.orientationTarget?.DeviceOrientationEvent ?? globalThis.DeviceOrientationEvent)?.requestPermission === 'function',
+        motionPermission: typeof (this.motionTarget?.DeviceMotionEvent ?? globalThis.DeviceMotionEvent)?.requestPermission === 'function',
+      },
       orientationEvents: this.orientationEvents,
+      orientationAbsoluteEvents: this.orientationAbsoluteEvents,
       motionEvents: this.motionEvents,
       lastEventAt: this.lastEventAt,
       lastOrientation: this.lastOrientationEvent ? { ...this.lastOrientationEvent } : null,
       lastMotion: this.lastMotionEvent ? { ...this.lastMotionEvent } : null,
+      sampleAgeMs: this.lastEventAt ? Math.max(0, this.now() - this.lastEventAt) : null,
+      lastRejection: this.lastRejection,
       lastStatus: { ...this.lastStatus },
-      listeners: this.active ? ['deviceorientation', 'devicemotion', 'orientationchange'] : [],
+      listeners: this.active ? ['deviceorientation', 'deviceorientationabsolute', 'devicemotion', 'orientationchange'] : [],
     };
   }
 }

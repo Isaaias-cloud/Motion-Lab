@@ -67,6 +67,10 @@
           <button class="btn btn-outline-info" id="btn-calibrate">Calibrar neutral</button>
         </div>
         <p class="action-feedback feedback-muted" id="sensor-feedback" aria-live="polite">Acción pendiente: sensores desactivados.</p>
+        <details class="motion-debug" id="motion-debug-panel" hidden>
+          <summary>Diagnóstico Motion · debugMotion=1</summary>
+          <pre id="motion-debug-output" aria-live="polite"></pre>
+        </details>
         <div class="calibration-line mt-2"><span>Calibración</span><strong id="calibration-state">Pendiente</strong><span class="neutral-readout">Neutral: <strong id="neutral-state">No confirmado</strong></span></div>
         <p class="action-feedback feedback-muted" id="calibration-feedback" aria-live="polite">Calibración pendiente.</p>
       </article>

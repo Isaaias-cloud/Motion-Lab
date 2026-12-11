@@ -21,3 +21,13 @@ test('invalida orientación cuando cambia la pantalla', () => {
   assert.equal(relativeOrientation({ alpha: 1, beta: 2, gamma: 3, screenAngle: 0 }, calibration).ambiguous, false);
   assert.equal(relativeOrientation({ alpha: 1, beta: 2, gamma: 3, screenAngle: 90 }, calibration).ambiguous, true);
 });
+
+test('calibra beta y gamma cuando alpha no está disponible sin inventarlo', () => {
+  const neutralSamples = Array.from({ length: 12 }, () => ({ alpha: null, beta: 2, gamma: -1, screenAngle: 0 }));
+  const result = neutralStats(neutralSamples);
+  assert.equal(result.valid, true);
+  assert.equal(result.neutral.alpha, null);
+  const relative = relativeOrientation({ alpha: null, beta: 7, gamma: -1, screenAngle: 0 }, result);
+  assert.equal(relative.alpha, null);
+  assert.equal(relative.beta, 5);
+});

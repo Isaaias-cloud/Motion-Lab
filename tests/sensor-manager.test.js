@@ -62,7 +62,30 @@ test('filtra ruido sin romper el cruce circular de alpha', async () => {
   assert.equal(diagnostics.active, true);
   assert.equal(diagnostics.orientationEvents, 2);
   assert.equal(diagnostics.motionEvents, 2);
-  assert.deepEqual(diagnostics.listeners, ['deviceorientation', 'devicemotion', 'orientationchange']);
+  assert.deepEqual(diagnostics.listeners, ['deviceorientation', 'deviceorientationabsolute', 'devicemotion', 'orientationchange']);
   manager.stop();
   assert.equal(manager.diagnostics().listeners.length, 0);
+});
+
+test('acepta deviceorientationabsolute y beta/gamma válidos con alpha nulo', async () => {
+  const target = new Target(); const samples = [];
+  const manager = new SensorManager({ orientationTarget: target, motionTarget: target, screenProvider: () => ({ orientation: { angle: 0 } }), onSample: (sample) => samples.push(sample) });
+  assert.equal(await manager.start({ requestPermission: false }), true);
+  target.emit('deviceorientationabsolute', { alpha: null, beta: 2, gamma: -1 });
+  target.emit('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } });
+  assert.equal(samples.at(-1).valid, true);
+  assert.equal(samples.at(-1).orientation.alpha, null);
+  assert.equal(manager.diagnostics().orientationAbsoluteEvents, 1);
+  assert.equal(manager.diagnostics().lastRejection, null);
+  manager.stop();
+});
+
+test('rechaza un evento con timestamp atrasado y explica la causa', async () => {
+  const target = new Target(); const samples = [];
+  const manager = new SensorManager({ orientationTarget: target, motionTarget: target, screenProvider: () => ({ orientation: { angle: 0 } }), now: () => 2000, onSample: (sample) => samples.push(sample) });
+  assert.equal(await manager.start({ requestPermission: false }), true);
+  target.emit('deviceorientation', { alpha: 0, beta: 0, gamma: 0, timeStamp: 500 });
+  assert.equal(samples.at(-1).stale, true);
+  assert.match(manager.diagnostics().lastRejection, /atrasada/);
+  manager.stop();
 });
