@@ -108,6 +108,35 @@ test('Motion integrado arma automáticamente tras calibrar lecturas parciales v�
   await module.deactivate('test');
 });
 
+test('DT09.1 calibra la ventana reciente y excluye transitorios iniciales', async () => {
+  const documentRef = { createElement: () => new FakeElement(documentRef) };
+  const target = new Target();
+  let now = 0;
+  const module = createMotionModule({
+    mode: 'integrated',
+    services: services(),
+    options: { debugMotion: true, orientationTarget: target, motionTarget: target, screenProvider: () => ({ orientation: { angle: 0 } }), secureContextProvider: () => true, now: () => now },
+  });
+  await module.mount(new FakeElement(documentRef));
+  await module.activate({ requestSensors: true });
+  for (let index = 0; index < 12; index += 1) {
+    now = index * 50;
+    target.emit('deviceorientation', { alpha: null, beta: 12, gamma: 10 });
+    target.emit('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } });
+  }
+  for (let index = 0; index < 24; index += 1) {
+    now = 2000 + index * 50;
+    target.emit('deviceorientation', { alpha: null, beta: (index % 3) - 1, gamma: (index % 2) - 0.5 });
+    target.emit('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } });
+  }
+  assert.equal(module.calibrate(), true);
+  assert.equal(module.controller.armed, true);
+  assert.equal(module.debugDiagnostics().calibration.diagnostics.discarded, 0);
+  assert.equal(module.debugDiagnostics().calibration.diagnostics.windowDurationMs, 550);
+  assert.equal(module.debugDiagnostics().calibration.diagnostics.count, 12);
+  await module.dispose();
+});
+
 test('DT07.2 publica sin habilitación manual ni dependencia del ESP', async () => {
   const documentRef = { createElement: () => new FakeElement(documentRef) };
   const container = new FakeElement(documentRef);

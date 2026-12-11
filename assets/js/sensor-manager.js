@@ -25,6 +25,8 @@ export class SensorManager {
     this.lastEventAt = 0;
     this.orientationEvents = 0;
     this.orientationAbsoluteEvents = 0;
+    this.orientationSource = null;
+    this.mixedSourceEvents = 0;
     this.motionEvents = 0;
     this.lastOrientationEvent = null;
     this.lastMotionEvent = null;
@@ -93,6 +95,8 @@ export class SensorManager {
     this.filteredAcceleration = null;
     this.filteredAccelerationIncludingGravity = null;
     this.lastEventAt = 0;
+    this.orientationSource = null;
+    this.mixedSourceEvents = 0;
     this.emitStatus({ state: 'inactive', reason });
   }
 
@@ -130,6 +134,13 @@ export class SensorManager {
       this.onSample({ valid: false, stale: true, ageMs: eventAgeMs, reason: this.lastRejection, at: receivedAt, source: 'sensor' });
       return;
     }
+    if (this.orientationSource && this.orientationSource !== eventType) {
+      this.mixedSourceEvents += 1;
+      this.lastRejection = `Fuente de orientación ignorada: ${eventType}; sesión usa ${this.orientationSource}`;
+      this.emitStatus({ state: 'ignored', reason: this.lastRejection, eventType });
+      return;
+    }
+    this.orientationSource ??= eventType;
     const previous = this.filteredOrientation;
     const factor = CONFIG.sensorFilterFactor;
     this.filteredOrientation = previous ? {
@@ -201,6 +212,8 @@ export class SensorManager {
       },
       orientationEvents: this.orientationEvents,
       orientationAbsoluteEvents: this.orientationAbsoluteEvents,
+      orientationSource: this.orientationSource,
+      mixedSourceEvents: this.mixedSourceEvents,
       motionEvents: this.motionEvents,
       lastEventAt: this.lastEventAt,
       lastOrientation: this.lastOrientationEvent ? { ...this.lastOrientationEvent } : null,

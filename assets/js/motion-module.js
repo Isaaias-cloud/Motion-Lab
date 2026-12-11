@@ -4,7 +4,7 @@ import { CONFIG, MODES, STATES } from './config.js';
 import { createCatalog, simulatedCatalog } from './command-catalog.js';
 import { CommandController } from './command-controller.js';
 import { SensorManager } from './sensor-manager.js';
-import { neutralStats, relativeOrientation } from './calibration.js';
+import { CALIBRATION_DEFAULTS, neutralStats, relativeOrientation } from './calibration.js';
 import { OrientationEngine } from './orientation-engine.js';
 import { OrientationModeEngine, ORIENTATION_MODES } from './orientation-mode-engine.js';
 import { ShakeEngine } from './shake-engine.js';
@@ -62,6 +62,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
     modeEngine: null,
     shakeEngine: null,
     calibration: null,
+    calibrationDiagnostics: null,
     sampleHistory: [],
     eventUnsubscribe: null,
     localAdapter: null,
@@ -128,7 +129,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         active: this.active,
         sensorsActive: this.sensorsActive,
         sensor: this.sensor?.diagnostics?.() ?? null,
-        calibration: this.calibration ? { valid: true, sampleCount: this.sampleHistory.length, neutral: this.calibration.neutral } : { valid: false, sampleCount: this.sampleHistory.length },
+        calibration: this.calibration ? { valid: true, sampleCount: this.sampleHistory.length, neutral: this.calibration.neutral, diagnostics: this.calibrationDiagnostics } : { valid: false, sampleCount: this.sampleHistory.length, diagnostics: this.calibrationDiagnostics },
         arming: { armed: Boolean(this.controller?.armed), pending: this.autoArmPending, reason: this.armingReason, blockReason: this.armingBlockReason(), requirements: this.armingRequirements() },
         lastSample: this.lastSample,
         lastOrientation: this.lastSample?.orientation ?? null,
@@ -137,11 +138,20 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       };
     },
 
+    calibrationWindow() {
+      const end = Number(this.lastSample?.at);
+      if (!Number.isFinite(end)) return this.sampleHistory.slice(-CALIBRATION_DEFAULTS.minSamples);
+      const start = end - CALIBRATION_DEFAULTS.windowMs;
+      return this.sampleHistory
+        .filter((sample) => !Number.isFinite(Number(sample?.at)) || Number(sample.at) >= start)
+        .slice(-CALIBRATION_DEFAULTS.minSamples);
+    },
+
     updateCalibrationControl() {
       const button = this.root?.querySelector('[data-motion-calibrate]');
       if (!button) return;
       const recent = this.lastSample?.valid === true && this.lastSample.stale !== true && Number(this.lastSample.ageMs ?? Infinity) <= CONFIG.sensorStaleMs;
-      button.disabled = !(this.sensorsActive && recent && this.sampleHistory.length >= 12);
+      button.disabled = !(this.sensorsActive && recent && this.calibrationWindow().length >= CALIBRATION_DEFAULTS.minSamples);
       button.title = button.disabled ? 'Activa sensores y espera 12 lecturas válidas y recientes.' : 'Calibrar la posición neutral actual.';
     },
 
@@ -296,6 +306,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       this.sensor?.stop(reason);
       this.sensorsActive = false;
       this.calibration = null;
+      this.calibrationDiagnostics = null;
       this.sampleHistory = [];
       this.autoArmPending = false;
       this.armingReason = 'Sensores desactivados; calibración reiniciada';
@@ -333,7 +344,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         return;
       }
       this.lastSample = { ...sample, orientation: sample.orientation ? { ...sample.orientation } : null };
-      this.sampleHistory.push(sample.orientation);
+      this.sampleHistory.push({ ...sample.orientation, at: sample.at, source: sample.eventType ?? sample.orientation?.eventType ?? null });
       if (this.sampleHistory.length > 80) this.sampleHistory.shift();
       this.updateCalibrationControl();
       if (!this.calibration) {
@@ -376,8 +387,17 @@ export function createMotionModule({ mode = 'independent', services = null, inde
 
     calibrate() {
       if (!this.sensorsActive) { this.armingReason = 'Calibración bloqueada: sensores apagados'; this.setStatus(this.armingReason); return false; }
-      if (!this.lastSample?.valid || this.lastSample.stale || this.sampleHistory.length < 12) { this.armingReason = 'Calibración bloqueada: espera 12 lecturas válidas y recientes'; this.setStatus(this.armingReason); this.updateCalibrationControl(); return false; }
-      const result = neutralStats(this.sampleHistory, { minSamples: 12 });
+      const candidates = this.calibrationWindow();
+      const result = neutralStats(candidates, { minSamples: CALIBRATION_DEFAULTS.minSamples });
+      this.calibrationDiagnostics = result;
+      const lastAge = Number(this.lastSample?.ageMs);
+      if (!this.lastSample?.valid || this.lastSample.stale || Number.isFinite(lastAge) && lastAge > CONFIG.sensorStaleMs) {
+        this.calibrationDiagnostics = { ...result, valid: false, reason: 'Última lectura inválida o atrasada' };
+        this.armingReason = `Calibración bloqueada: ${this.calibrationDiagnostics.reason}`;
+        this.setStatus(this.armingReason);
+        this.updateCalibrationControl();
+        return false;
+      }
       if (!result.valid) { this.armingReason = `Calibración rechazada: ${result.reason}`; this.setStatus(this.armingReason); return false; }
       this.calibration = { neutral: result.neutral };
       this.autoArmPending = true;

@@ -89,3 +89,17 @@ test('rechaza un evento con timestamp atrasado y explica la causa', async () => 
   assert.match(manager.diagnostics().lastRejection, /atrasada/);
   manager.stop();
 });
+
+test('DT09.1 conserva una sola fuente de orientación por sesión', async () => {
+  const target = new Target(); const samples = [];
+  const manager = new SensorManager({ orientationTarget: target, motionTarget: target, screenProvider: () => ({ orientation: { angle: 0 } }), onSample: (sample) => samples.push(sample) });
+  assert.equal(await manager.start({ requestPermission: false }), true);
+  target.emit('deviceorientation', { alpha: 0, beta: 1, gamma: 2 });
+  target.emit('deviceorientationabsolute', { alpha: 180, beta: 40, gamma: 40 });
+  target.emit('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } });
+  assert.equal(samples.at(-1).orientation.eventType, 'deviceorientation');
+  assert.equal(manager.diagnostics().orientationSource, 'deviceorientation');
+  assert.equal(manager.diagnostics().mixedSourceEvents, 1);
+  assert.match(manager.diagnostics().lastRejection, /Fuente de orientación ignorada/);
+  manager.stop();
+});
