@@ -23,10 +23,20 @@ export class SensorManager {
     this.filteredAcceleration = null;
     this.filteredAccelerationIncludingGravity = null;
     this.lastEventAt = 0;
+    this.orientationEvents = 0;
+    this.motionEvents = 0;
+    this.lastOrientationEvent = null;
+    this.lastMotionEvent = null;
+    this.lastStatus = { state: 'inactive' };
     this.watchdog = null;
     this.onOrientation = (event) => this.handleOrientation(event);
     this.onMotion = (event) => this.handleMotion(event);
     this.screenListener = () => this.invalidate('Cambió la orientación de pantalla');
+  }
+
+  emitStatus(state = {}) {
+    this.lastStatus = { ...state };
+    this.onStatus(this.lastStatus);
   }
 
   screenAngle() {
@@ -38,29 +48,29 @@ export class SensorManager {
     try {
       const [orientation, motion] = await Promise.all([permissionFor(this.orientationTarget, 'DeviceOrientationEvent'), permissionFor(this.motionTarget, 'DeviceMotionEvent')]);
       if ([orientation, motion].some((value) => value === 'denied')) {
-        this.permission = 'denied'; this.onStatus({ state: 'denied', reason: 'Permiso de sensores denegado' }); return false;
+        this.permission = 'denied'; this.emitStatus({ state: 'denied', reason: 'Permiso de sensores denegado' }); return false;
       }
-      this.permission = 'granted'; this.onStatus({ state: 'granted' }); return true;
+      this.permission = 'granted'; this.emitStatus({ state: 'granted' }); return true;
     } catch (error) {
-      this.permission = 'error'; this.onStatus({ state: 'error', reason: error?.message ?? 'No se pudieron solicitar permisos' }); return false;
+      this.permission = 'error'; this.emitStatus({ state: 'error', reason: error?.message ?? 'No se pudieron solicitar permisos' }); return false;
     }
   }
 
   async start({ requestPermission = true } = {}) {
     if (this.active) return true;
     if (this.secureContextProvider?.() === false) {
-      this.onStatus({ state: 'insecure', reason: 'Los sensores requieren HTTPS o localhost' }); return false;
+      this.emitStatus({ state: 'insecure', reason: 'Los sensores requieren HTTPS o localhost' }); return false;
     }
     if (requestPermission && !(await this.requestPermissions())) return false;
     if (typeof this.orientationTarget?.addEventListener !== 'function' || typeof this.motionTarget?.addEventListener !== 'function') {
-      this.onStatus({ state: 'unavailable', reason: 'APIs de sensores no disponibles' }); return false;
+      this.emitStatus({ state: 'unavailable', reason: 'APIs de sensores no disponibles' }); return false;
     }
     this.active = true;
     this.orientationTarget.addEventListener('deviceorientation', this.onOrientation, { passive: true });
     this.motionTarget.addEventListener('devicemotion', this.onMotion, { passive: true });
     this.orientationTarget.addEventListener('orientationchange', this.screenListener, { passive: true });
     this.watchdog = setInterval(() => this.checkFreshness(), CONFIG.watchdogMs);
-    this.onStatus({ state: 'active', permission: this.permission });
+    this.emitStatus({ state: 'active', permission: this.permission });
     return true;
   }
 
@@ -78,7 +88,7 @@ export class SensorManager {
     this.filteredAcceleration = null;
     this.filteredAccelerationIncludingGravity = null;
     this.lastEventAt = 0;
-    this.onStatus({ state: 'inactive', reason });
+    this.emitStatus({ state: 'inactive', reason });
   }
 
   invalidate(reason) {
@@ -86,13 +96,16 @@ export class SensorManager {
     this.filteredOrientation = null;
     this.filteredAcceleration = null;
     this.filteredAccelerationIncludingGravity = null;
+    this.emitStatus({ state: 'invalid', reason });
     this.onSample({ valid: false, reason, at: this.now(), source: 'sensor' });
   }
 
   handleOrientation(event) {
+    this.orientationEvents += 1;
+    this.lastOrientationEvent = { alpha: event?.alpha, beta: event?.beta, gamma: event?.gamma, at: this.now() };
     const sample = { alpha: event?.alpha, beta: event?.beta, gamma: event?.gamma, screenAngle: this.screenAngle(), at: this.now() };
     if (![sample.alpha, sample.beta, sample.gamma].every(finite)) {
-      this.onStatus({ state: 'invalid', reason: 'Orientación nula o no finita' }); return;
+      this.emitStatus({ state: 'invalid', reason: 'Orientación nula o no finita' }); return;
     }
     const previous = this.filteredOrientation;
     const factor = CONFIG.sensorFilterFactor;
@@ -104,10 +117,12 @@ export class SensorManager {
     } : sample;
     this.latestOrientation = this.filteredOrientation;
     this.lastEventAt = sample.at;
-    this.onStatus({ state: 'reading', sampleAgeMs: 0 });
+    this.emitStatus({ state: 'reading', sampleAgeMs: 0 });
   }
 
   handleMotion(event) {
+    this.motionEvents += 1;
+    this.lastMotionEvent = { at: this.now(), hasAcceleration: finiteVector(event?.acceleration), hasAccelerationIncludingGravity: finiteVector(event?.accelerationIncludingGravity) };
     const acceleration = event?.acceleration;
     const accelerationIncludingGravity = event?.accelerationIncludingGravity;
     const hasVector = finiteVector(acceleration) || finiteVector(accelerationIncludingGravity);
@@ -138,7 +153,22 @@ export class SensorManager {
     const ageMs = this.now() - this.lastEventAt;
     if (!this.lastEventAt || ageMs > CONFIG.sensorStaleMs) {
       this.onSample({ valid: false, stale: true, ageMs, reason: 'Muestras atrasadas o sensores silenciosos', at: this.now(), source: 'sensor' });
-      this.onStatus({ state: 'stale', sampleAgeMs: ageMs });
+      this.emitStatus({ state: 'stale', sampleAgeMs: ageMs });
     }
+  }
+
+  diagnostics() {
+    return {
+      active: this.active,
+      permission: this.permission,
+      secureContext: this.secureContextProvider?.() !== false,
+      orientationEvents: this.orientationEvents,
+      motionEvents: this.motionEvents,
+      lastEventAt: this.lastEventAt,
+      lastOrientation: this.lastOrientationEvent ? { ...this.lastOrientationEvent } : null,
+      lastMotion: this.lastMotionEvent ? { ...this.lastMotionEvent } : null,
+      lastStatus: { ...this.lastStatus },
+      listeners: this.active ? ['deviceorientation', 'devicemotion', 'orientationchange'] : [],
+    };
   }
 }

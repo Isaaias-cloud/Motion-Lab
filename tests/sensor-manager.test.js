@@ -58,5 +58,11 @@ test('filtra ruido sin romper el cruce circular de alpha', async () => {
   assert.ok(samples.at(-1).orientation.alpha < 2 || samples.at(-1).orientation.alpha > 358);
   assert.ok(samples.at(-1).orientation.beta < 20);
   assert.ok(samples.at(-1).acceleration.y < 10);
+  const diagnostics = manager.diagnostics();
+  assert.equal(diagnostics.active, true);
+  assert.equal(diagnostics.orientationEvents, 2);
+  assert.equal(diagnostics.motionEvents, 2);
+  assert.deepEqual(diagnostics.listeners, ['deviceorientation', 'devicemotion', 'orientationchange']);
   manager.stop();
+  assert.equal(manager.diagnostics().listeners.length, 0);
 });

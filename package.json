@@ -1,6 +1,6 @@
 {
   "name": "iot-motion-lab",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Electrónica sensorial para IoT con sensores inerciales y simulación local.",
   "type": "module",

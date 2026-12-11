@@ -27,6 +27,15 @@ function statusText(root, selector, value) {
   root?.querySelector(selector)?.replaceChildren(String(value));
 }
 
+function debugEnabled(options = {}) {
+  if (typeof options.debugMotion === 'boolean') return options.debugMotion;
+  try {
+    return new URLSearchParams(globalThis.location?.search ?? '').get('debugMotion') === '1';
+  } catch {
+    return false;
+  }
+}
+
 function assertIntegrated(services) {
   for (const key of ['sessionContext', 'eventBus', 'controlBroker', 'catalogAdapter', 'modalityManager']) {
     if (!services?.[key]) throw new TypeError(`Motion integrado requiere services.${key}`);
@@ -57,8 +66,12 @@ export function createMotionModule({ mode = 'independent', services = null, inde
     eventUnsubscribe: null,
     localAdapter: null,
     remoteAdapter: null,
+    debug: debugEnabled(options),
+    lastPublication: 'Sin publicación',
+    lastSample: null,
+    lastCommand: null,
 
-    setStatus(message) { statusText(this.root, '[data-motion-status]', message); options.onStatus?.(message); },
+    setStatus(message) { statusText(this.root, '[data-motion-status]', message); options.onStatus?.(message); this.renderDebug(); },
 
     renderState(state = {}) {
       const labels = {
@@ -71,7 +84,29 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       };
       statusText(this.root, '[data-motion-command]', state.active?.nombre ?? labels[state.state] ?? 'Sin comando');
       statusText(this.root, '[data-motion-candidate]', state.candidate === null ? 'Neutral' : `Código ${state.candidate}`);
+      this.lastCommand = state.active ? { code: state.active.codigo, name: state.active.nombre, state: state.state } : { code: state.candidate, name: null, state: state.state };
       if (state.reason) this.setStatus(state.reason);
+      this.renderDebug();
+    },
+
+    debugDiagnostics() {
+      return {
+        mode,
+        vehicleId: this.vehicleId,
+        active: this.active,
+        sensorsActive: this.sensorsActive,
+        sensor: this.sensor?.diagnostics?.() ?? null,
+        calibration: this.calibration ? { valid: true, sampleCount: this.sampleHistory.length } : { valid: false, sampleCount: this.sampleHistory.length },
+        lastOrientation: this.lastSample?.orientation ?? null,
+        movement: this.lastCommand,
+        publication: this.lastPublication,
+      };
+    },
+
+    renderDebug() {
+      if (!this.debug) return;
+      const output = this.root?.querySelector('[data-motion-debug-output]');
+      if (output) output.textContent = JSON.stringify(this.debugDiagnostics(), null, 2);
     },
 
     buildRoot(container) {
@@ -86,7 +121,8 @@ export function createMotionModule({ mode = 'independent', services = null, inde
           <button class="btn btn-sm btn-outline-danger" data-motion-stop type="button">DETENER</button>
         </div>
         <p class="motion-module__detail" data-motion-permission>Permisos bajo demanda; no se solicitan al cambiar de modalidad.</p>
-        <p class="motion-module__detail">Candidato: <strong data-motion-candidate>Neutral</strong> · Comando: <strong data-motion-command>Sin comando</strong></p>`;
+        <p class="motion-module__detail">Candidato: <strong data-motion-candidate>Neutral</strong> · Comando: <strong data-motion-command>Sin comando</strong></p>
+        ${this.debug ? '<details class="motion-debug" open><summary>Diagnóstico Motion · debugMotion=1</summary><pre data-motion-debug-output aria-live="polite"></pre></details>' : ''}`;
       container.replaceChildren(root);
       return root;
     },
@@ -106,11 +142,21 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       this.localAdapter = independent.adapter ?? new SimulationAdapter({ onEvent: options.onLocalEvent });
       this.remoteAdapter = {
         sendInitial: async ({ command, vehicleId, signal }) => {
-          const result = await services.controlBroker.publish({ source: 'MOTION', vehicleId, commandId: command.id_comando, code: command.codigo, signal });
-          return { ok: result.published === true, id_comando: command.id_comando, codigo: command.codigo, entregado: result.delivered, response: result.response ?? null };
+          try {
+            const result = await services.controlBroker.publish({ source: 'MOTION', vehicleId, commandId: command.id_comando, code: command.codigo, signal });
+            this.lastPublication = result.published === true ? `Publicado · código ${command.codigo}` : 'Publicación rechazada';
+            this.renderDebug();
+            return { ok: result.published === true, id_comando: command.id_comando, codigo: command.codigo, entregado: result.delivered, response: result.response ?? null };
+          } catch (error) {
+            this.lastPublication = `Error de publicación · ${error?.message ?? 'desconocido'}`;
+            this.renderDebug();
+            throw error;
+          }
         },
         sendStop: async ({ command, vehicleId }) => {
           const result = await services.controlBroker.stop({ vehicleId, source: 'MOTION', reason: 'DETENER Motion' });
+          this.lastPublication = result.published === true ? 'DETENER publicado' : 'DETENER rechazado';
+          this.renderDebug();
           return { ok: result.published === true, id_comando: command?.id_comando ?? null, codigo: CONFIG.stopCode, entregado: result.delivered, response: result.response ?? null };
         },
       };
@@ -146,6 +192,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       if (mode === 'integrated') this.eventUnsubscribe = services.eventBus.subscribe('*', (event) => this.handleHostEvent(event));
       this.mounted = true;
       this.controller.setContext({ sensorActive: false, calibrated: false, neutral: false });
+      this.renderDebug();
       return this;
     },
 
@@ -155,7 +202,8 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       if (mode === 'integrated' && input?.fromManager !== true) await services.modalityManager.activate('MOTION', { requestedBy: this });
       if (this.active) return this;
       this.active = true;
-      this.setStatus(this.sensorsActive ? 'Activo; sensores encendidos' : 'Activo; activa sensores bajo demanda');
+      this.setStatus(this.sensorsActive ? 'Activo; sensores encendidos' : input?.requestSensors ? 'Activando sensores…' : 'Activo; activa sensores bajo demanda');
+      if (input?.requestSensors === true && !this.sensorsActive) await this.enableSensors();
       return this;
     },
 
@@ -198,6 +246,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       this.setStatus(labels[state.state] ?? state.state ?? 'Estado de sensores');
       if (state.reason) statusText(this.root, '[data-motion-permission]', state.reason);
       options.onSensorStatus?.(state);
+      this.renderDebug();
     },
 
     processSample(sample) {
@@ -205,8 +254,11 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         this.controller?.critical(sample?.reason ?? 'Sensores no disponibles');
         this.orientationEngine?.reset();
         this.shakeEngine?.reset();
+        this.lastSample = sample;
+        this.renderDebug();
         return;
       }
+      this.lastSample = { ...sample, orientation: sample.orientation ? { ...sample.orientation } : null };
       this.sampleHistory.push(sample.orientation);
       if (this.sampleHistory.length > 80) this.sampleHistory.shift();
       if (!this.calibration) {
@@ -243,6 +295,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       const neutral = orientation.code === 0 && orientation.stable === true && !shake.busy;
       this.controller.setContext({ sensorActive: this.sensorsActive, calibrated: true, neutral });
       statusText(this.root, '[data-motion-candidate]', orientation.candidateName ?? 'Neutral');
+      this.renderDebug();
     },
 
     calibrate() {
@@ -255,6 +308,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       this.controller.setOrientationReady(true, 'Modo vertical calibrado');
       this.controller.setContext({ sensorActive: this.sensorsActive, calibrated: true, neutral: true });
       this.setStatus(`Neutral calibrada · ${result.count} muestras`);
+      this.renderDebug();
       return true;
     },
 
@@ -262,6 +316,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       this.generation = (this.generation ?? 0) + 1;
       if (!this.controller) return false;
       const result = await this.controller.stop(reason, explicit, { force: true });
+      this.lastPublication = `DETENER ${result ? 'procesado' : 'rechazado'}`;
       this.setStatus(reason);
       return result;
     },
