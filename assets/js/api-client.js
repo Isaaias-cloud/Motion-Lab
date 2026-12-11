@@ -71,11 +71,10 @@ export class RemoteCommandAdapter {
   async sendInitial({ command, vehicleId = CONFIG.vehicleId, source = 'gesture', signal } = {}) {
     if (!this.enabled) throw new ApiError('Transporte remoto bloqueado: prueba remota no habilitada');
     if (this.api.allowRemote === false) throw new ApiError('Transporte remoto requiere sesión diagnóstica habilitada');
-    if (this.deviceConnected) throw new ApiError('Transporte remoto bloqueado: dispositivo conectado');
     const origin = source === 'button' ? 'BOTON' : 'GESTO';
     this.onLifecycle({ phase: 'request-start', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: origin });
     try {
-      const response = await this.api.sendCommand(vehicleId, { id_comando: command?.id_comando, conectado: false, origen: origin }, { signal });
+      const response = await this.api.sendCommand(vehicleId, { id_comando: command?.id_comando, conectado: this.deviceConnected, origen: origin }, { signal });
       if (!validateCommandResponse(response, command?.id_comando)) throw new ApiError('Respuesta REST de comando inválida');
       this.onLifecycle({ phase: 'response', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: origin, response });
       return { ok: true, remote: true, httpStatus: 201, ...response };
@@ -91,7 +90,7 @@ export class RemoteCommandAdapter {
     if (this.api.allowRemote === false) throw new ApiError('STOP remoto requiere sesión diagnóstica habilitada');
     this.onLifecycle({ phase: 'request-start', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: 'DETENER' });
     try {
-      const response = await this.api.sendCommand(vehicleId, { id_comando: command?.id_comando, conectado: false, origen: 'DETENER' }, { signal });
+      const response = await this.api.sendCommand(vehicleId, { id_comando: command?.id_comando, conectado: this.deviceConnected, origen: 'DETENER' }, { signal });
       if (!validateCommandResponse(response, command?.id_comando)) throw new ApiError('Respuesta REST de DETENER inválida');
       this.onLifecycle({ phase: 'response', vehicleId: Number(vehicleId), id_comando: command?.id_comando, codigo: command?.codigo, origen: 'DETENER', response });
       return { ok: true, remote: true, httpStatus: 201, ...response };

@@ -146,6 +146,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         </div>
         <p class="motion-module__detail" data-motion-permission>Permisos bajo demanda; no se solicitan al cambiar de modalidad.</p>
         <p class="motion-module__detail">Candidato: <strong data-motion-candidate>Neutral</strong> · Comando: <strong data-motion-command>Sin comando</strong></p>
+        <p class="motion-module__detail">Publicación: <strong data-motion-publication>Sin publicación</strong></p>
         ${this.debug ? '<details class="motion-debug" open><summary>Diagnóstico Motion · debugMotion=1</summary><pre data-motion-debug-output aria-live="polite"></pre></details>' : ''}`;
       container.replaceChildren(root);
       return root;
@@ -169,6 +170,9 @@ export function createMotionModule({ mode = 'independent', services = null, inde
           try {
             const result = await services.controlBroker.publish({ source: 'MOTION', vehicleId, commandId: command.id_comando, code: command.codigo, signal });
             this.lastPublication = result.published === true ? `Publicado · código ${command.codigo}` : 'Publicación rechazada';
+            statusText(this.root, '[data-motion-publication]', result.published === true
+              ? (result.delivered === false ? 'Publicación aceptada · entrega física no confirmada' : 'Publicación aceptada · entrega declarada')
+              : 'Publicación rechazada');
             this.renderDebug();
             return { ok: result.published === true, id_comando: command.id_comando, codigo: command.codigo, entregado: result.delivered, response: result.response ?? null };
           } catch (error) {
@@ -180,6 +184,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
         sendStop: async ({ command, vehicleId }) => {
           const result = await services.controlBroker.stop({ vehicleId, source: 'MOTION', reason: 'DETENER Motion' });
           this.lastPublication = result.published === true ? 'DETENER publicado' : 'DETENER rechazado';
+          statusText(this.root, '[data-motion-publication]', result.published === true ? 'DETENER publicado · entrega física no confirmada' : 'DETENER rechazado');
           this.renderDebug();
           return { ok: result.published === true, id_comando: command?.id_comando ?? null, codigo: CONFIG.stopCode, entregado: result.delivered, response: result.response ?? null };
         },
@@ -373,7 +378,7 @@ export function createMotionModule({ mode = 'independent', services = null, inde
       const name = event?.event ?? event?.type ?? event?.payload?.type;
       if (['logout', 'invalidated', 'vehicle_changed'].includes(name)) void this.deactivate(`Host: ${name}`).catch(() => {});
       if (name === 'connectivity_changed' && (event.payload?.state === 'disconnected' || event.payload?.payload?.state === 'disconnected')) void this.stop('WSS desconectado', { explicit: true }).catch(() => {});
-      if (name === 'device_disconnected') void this.stop('Dispositivo desconectado', { explicit: true });
+        // La presencia del ESP es informativa; la pérdida del WSS sí detiene.
     },
 
     async dispose() {

@@ -2,11 +2,11 @@
 
 Aplicación web mobile-first para la Práctica 5.2 — Electrónica Sensorial para IoT. Interpreta orientación y aceleración de un teléfono, reconoce gestos de inclinación, rotación y sacudida, y ofrece un simulador de escritorio con los mismos motores puros.
 
-## Estado de ES-05.3.4
+## Estado de DT07.2
 
-La aplicación está preparada para validación móvil y visualización tridimensional de orientación absoluta, con beta/gamma corregidos respecto a CSS. La ejecución local sigue siendo el modo seguro. Los sensores reales se solicitan únicamente desde una interacción explícita y el simulador es el modo predeterminado. El reconocimiento de gestos se muestra aunque el control local esté deshabilitado; el despacho requiere una habilitación explícita por pulsación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
+La aplicación unifica Motion con el flujo de control de Vision y Voice. Los sensores reales se solicitan únicamente desde una interacción explícita; después de una calibración neutral válida, Motion se arma automáticamente y publica por el endpoint estándar. La conexión del ESP8266 es informativa y no bloquea la publicación. ES-04.6 separa el control en modos VERTICAL y HORIZONTAL según la orientación relativa del teléfono.
 
-La autenticación es obligatoria para entrar al panel principal. Después de un login válido, la aplicación comprueba automáticamente API, RDS, identidad, vehículos autorizados, catálogo y WSS. Los tokens permanecen en memoria y su renovación usa la expiración real entregada por el servidor. Simulación local continúa siendo el modo predeterminado y no escribe en RDS. Prueba remota sin carrito sigue requiriendo selección explícita y habilitación manual; no confirma movimiento físico.
+La autenticación es obligatoria para entrar al panel principal. Después de un login válido, la aplicación comprueba automáticamente API, RDS, identidad, vehículos autorizados, catálogo y WSS; el flujo de publicación queda preparado automáticamente cuando el WSS está abierto. Los tokens permanecen en memoria y su renovación usa la expiración real entregada por el servidor.
 
 ES-05.3.1 corrige la pérdida de contexto de `setTimeout` nativo en navegador durante la programación de renovación JWT. La autenticación y las comprobaciones simuladas fueron verificadas en Chrome; no se modificaron backend, contratos, motores de movimiento ni transporte real.
 
@@ -28,13 +28,13 @@ npm run serve
 
 Abre `http://127.0.0.1:5500/`. Para sensores reales se requiere `localhost` o HTTPS; en GitHub Pages la URL debe servirse bajo HTTPS. El navegador puede requerir permiso de movimiento y orientación.
 
-## Flujo local
+## Flujo de control Motion
 
-1. Usa el simulador o pulsa **Activar sensores** desde una interacción del usuario.
-2. Mantén el teléfono neutral y pulsa **Calibrar neutral**.
-3. Pulsa **Habilitar control** una vez; no es necesario mantenerlo presionado.
-4. Mueve los controles del simulador o el teléfono.
-5. Pulsa **DETENER** para cancelar, o **Deshabilitar control** para salir del control local.
+1. Inicia sesión y espera API, catálogo y WSS autenticados.
+2. Pulsa **Activar sensores** desde una interacción del usuario y acepta los permisos.
+3. Mantén el teléfono neutral y pulsa **Calibrar neutral**; Motion se arma automáticamente.
+4. Inclina el teléfono para generar una intención; el catálogo real resuelve `id_comando` y el host publica mediante `POST /vehiculos/{id_vehiculo}/comando`.
+5. Regresa a neutral para publicar `DETENER`, o pulsa **DETENER** para la parada prioritaria.
 
 ## Inicio de sesión y conectividad automática
 
@@ -45,23 +45,9 @@ Abre `http://127.0.0.1:5500/`. Para sensores reales se requiere `localhost` o HT
 5. El WSS usa `wss://api-iot-26.duckdns.org/ws/vehiculo/{id}?token=JWT`, solo con el access token vigente, y reconecta con espera progresiva sin reenviar movimientos. Un cierre `1006` se informa sin atribuir una causa única.
 6. **Cerrar sesión** detiene el polling, desconecta WSS, descarta tokens y regresa a la pantalla de inicio de sesión.
 
-La URL WSS autenticada se puede copiar desde **Copiar URL WSS autenticada**. Contiene una credencial temporal cuya vigencia depende de `expires_in`/la expiración entregada por el servidor; no se muestra ni almacena permanentemente.
+La respuesta REST `entregado:false` se considera publicación aceptada cuando el contrato la acepta; la interfaz la distingue de la entrega física. El evento WSS `nuevo_movimiento` se observa por el canal compartido y Digital Twin lo reproduce sin que Motion abra otro WSS ni envíe comandos directamente por WebSocket. Una respuesta REST, un evento WSS o un ACK no equivale por sí solo a ejecución física.
 
-## Prueba remota sin carrito
-
-1. Mantén la excavadora apagada y desconectada durante toda la sesión.
-2. Inicia sesión, verifica API/RDS, selecciona un vehículo autorizado y espera WSS conectado.
-3. Activa sensores reales, calibra neutral y confirma la casilla de dispositivo apagado.
-4. Cambia **Modalidad de operación** a **Prueba remota sin carrito** y pulsa **Habilitar control**.
-5. Cada transición de gesto confirmada genera como máximo una solicitud REST serializada. Neutral sostenido no repite `DETENER`; la respuesta `HTTP 201` y el evento WSS `nuevo_movimiento` prueban registro/comunicación, no movimiento físico.
-6. Observa en Postman el mismo WSS y comprueba `REGISTRADO SIN DISPOSITIVO` cuando `entregado:false`.
-7. Pulsa **Cerrar prueba remota**. El sistema deshabilita gestos, registra DETENER, consulta el estado final y deja una advertencia si no puede confirmar el código 0.
-
-Si llega `device_connected` o `device_ready`, el modo remoto se deshabilita, se cancela el control y no se rearma automáticamente. El frontend no puede garantizar aislamiento absoluto frente a una conexión concurrente del hardware.
-
-Esta fase no confirma disponibilidad de producción ni movimiento físico. Una respuesta REST, un evento WSS o un ACK no equivale a ejecución del vehículo.
-
-El simulador modifica alpha, beta, gamma y aceleración dinámica; también ofrece una sacudida sintética única. Las muestras sintéticas se marcan como `SINTÉTICA` y los eventos como `SIMULADO`.
+La pérdida de sensores, lecturas inválidas o atrasadas, cambio de modalidad, cambio de vehículo, cierre de sesión, pérdida del WSS y `DETENER` cancelan el estado activo. Después de una interrupción se exige neutral estable y una nueva inclinación; no existe replay. El simulador y `SimulationAdapter` permanecen disponibles únicamente para pruebas automatizadas, no como modalidad operativa de la interfaz publicada.
 
 ## Gestos
 
@@ -107,6 +93,7 @@ El código 7 queda reservado. El código 11 no se envía remotamente; cualquier 
 - [ES-05.3.2: disponibilidad WSS para prueba remota](docs/es05.3.2-wss-remoto.md)
 - [ES-05.3.3: deduplicación de comandos por transición](docs/es05.3.3-deduplicacion-comandos.md)
 - [ES-05.3.4: WSS y gestos finales](docs/es05.3.4-wss-gestos-finales.md)
+- [DT07.2: unificación del control Motion](docs/dt07.2-unificacion-control-motion.md)
 - [Seguridad y autorizaciones](docs/seguridad.md)
 - [Integración futura con CONTROL](docs/integracion-control.md)
 

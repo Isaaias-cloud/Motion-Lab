@@ -19,7 +19,7 @@
         <h1 class="brand-title mb-0">IoT Motion Lab</h1>
         <p class="brand-subtitle mb-0">Electrónica sensorial para IoT</p>
       </div>
-      <div class="mode-chip" id="mode-chip">LOCAL · SIMULADO</div>
+  <div class="mode-chip" id="mode-chip">MOTION · CONTROL AUTORIZADO</div>
     </div>
   </header>
 
@@ -83,7 +83,6 @@
         <div class="safety-note"><span class="status-dot dot-warning"></span><span id="safety-message">El transporte remoto de comandos está deshabilitado por defecto durante ES-05.3.</span></div>
         <div class="control-actions-bar">
           <button class="btn btn-danger btn-stop" id="btn-stop">■ DETENER</button>
-          <button class="btn btn-secondary btn-hold" id="btn-local-toggle">Habilitar control</button>
         </div>
         <p class="hold-state" id="hold-state">Control local: deshabilitado</p>
         <div class="aux-actions" aria-label="Comandos auxiliares">
@@ -94,17 +93,6 @@
           <button class="btn btn-outline-light" data-command-code="13">Mirar abajo</button>
         </div>
         <p class="action-feedback feedback-muted" id="button-feedback" aria-live="polite">Acción de botón: ninguna.</p>
-        <div class="simulator-card">
-          <div class="d-flex justify-content-between align-items-center"><div><p class="eyebrow mb-1">SIMULADOR DE ESCRITORIO</p><h3>Entrada sintética</h3></div><span class="badge text-bg-info" id="simulator-state">ACTIVO</span></div>
-          <div class="sim-sliders">
-            <label for="sim-alpha">Alpha <output id="sim-alpha-output">0°</output></label><input id="sim-alpha" type="range" min="-180" max="180" value="0" step="1">
-            <label for="sim-beta">Beta <output id="sim-beta-output">0°</output></label><input id="sim-beta" type="range" min="-90" max="90" value="0" step="1">
-            <label for="sim-gamma">Gamma <output id="sim-gamma-output">0°</output></label><input id="sim-gamma" type="range" min="-90" max="90" value="0" step="1">
-            <label for="sim-accel">Aceleración vertical <output id="sim-accel-output">0 m/s²</output></label><input id="sim-accel" type="range" min="-12" max="12" value="0" step="0.5">
-          </div>
-          <div class="sim-actions"><button class="btn btn-sm btn-outline-info" id="btn-sim-toggle">Desactivar simulador</button><button class="btn btn-sm btn-outline-warning" id="btn-shake">Simular sacudida</button><button class="btn btn-sm btn-outline-secondary" id="btn-sim-neutral">Volver a neutral</button></div>
-          <p class="small-muted mb-0">Teléfono vertical: beta controla arriba/abajo y alpha/gamma la pala. Teléfono horizontal: gamma avanza/retrocede y beta gira. Sacudida: activa ruido con una única detección; luz, velocidad y detener permanecen en botones.</p>
-        </div>
       </aside>
     </section>
 
@@ -114,16 +102,12 @@
         <p class="small-muted mt-2 mb-0" id="session-message">Sesión activa; tokens únicamente en memoria.</p>
         <p class="small-muted mb-0" id="identity-status">Sin identidad remota</p>
         <div class="d-flex gap-2 mt-2"><span class="small-muted align-self-center" id="remote-feedback">Comprobación automática de servicios activa.</span></div>
-        <div class="vehicle-selector mt-3"><label for="operation-mode">Modalidad de operación</label><select class="form-select" id="operation-mode"><option value="LOCAL_SIMULATION">Simulación local</option><option value="REMOTE_COMMANDS">Prueba remota sin carrito</option></select><small id="operation-mode-detail">Los comandos usan SimulationAdapter y no escriben en RDS.</small><small id="operation-mode-reason">Modo local predeterminado.</small></div>
-        <label class="form-check mt-2"><input class="form-check-input" id="remote-device-confirm" type="checkbox"><span class="form-check-label">Confirmo que el dispositivo físico está apagado y desconectado</span></label>
-        <p class="small-muted mb-0" id="remote-mode-status">Prueba remota deshabilitada</p>
+        <div class="vehicle-selector mt-3"><label>Flujo de control</label><strong class="d-block" id="operation-mode-detail">Los gestos confirmados publican por POST; el WSS compartido distribuye el evento.</strong><small id="operation-mode-reason">Después de calibrar neutral, Motion se arma automáticamente.</small></div>
         <div class="vehicle-selector mt-3"><label for="vehicle-select">Vehículos autorizados</label><select class="form-select" id="vehicle-select"><option value="1">Excavadora IoT · 1 · local</option></select></div>
       </article>
       <article class="card-panel diagnostic-panel">
         <div class="panel-heading"><div><p class="eyebrow">DIAGNÓSTICO</p><h2>Cadena de eventos</h2></div><button class="btn btn-sm btn-outline-secondary" id="btn-clear-log">Limpiar</button></div>
         <div class="diagnostic-grid"><div><span>Última solicitud REST</span><strong id="last-rest">—</strong></div><div><span>Comando REST</span><strong id="last-rest-command">—</strong></div><div><span>Respuesta HTTP</span><strong id="last-http">—</strong></div><div><span>Último evento WSS real</span><strong id="last-wss">—</strong></div><div><span>Timestamp WSS</span><strong id="wss-timestamp">—</strong></div><div><span>Entrega declarada</span><strong id="delivery-status">—</strong></div><div><span>Correlación</span><strong id="correlation-status">—</strong></div><div><span>Estado del dispositivo</span><strong id="device-state">Desconocido; no habilita remoto</strong><small id="device-state-detail">Sin confirmación WSS de hardware.</small></div><div><span>Catálogo</span><strong id="catalog-status">Catálogo simulado local</strong></div><div><span>Historial</span><strong id="history-status">No consultado</strong></div><div><span>Último evento simulado</span><strong id="last-simulation-event">—</strong></div><div><span>Modo de muestra</span><strong id="sample-mode">SINTÉTICA</strong></div><div><span>Última acción</span><strong id="last-action">—</strong></div></div>
-        <div class="d-flex gap-2 mt-2 flex-wrap"><button class="btn btn-sm btn-outline-info" id="btn-copy-wss" type="button">Copiar URL WSS autenticada</button><button class="btn btn-sm btn-outline-warning" id="btn-safe-close" type="button">Cerrar prueba remota</button><span class="small-muted" id="wss-url-status">No se muestra ni almacena el JWT.</span></div>
-        <p class="small-muted mb-0" id="final-state-status">Estado final: pendiente de cierre seguro.</p>
         <ol class="event-log" id="event-log" aria-live="polite"></ol>
       </article>
     </section>

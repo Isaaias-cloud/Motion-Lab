@@ -27,16 +27,17 @@ test('el adaptador remoto resuelve id_comando y registra conectado:false sin inv
   assert.equal(result.entregado, false);
 });
 
-test('el adaptador remoto no renueva movimientos y bloquea iniciales si aparece hardware', async () => {
-  let initialCalls = 0; let stopCalls = 0;
-  const api = { async sendCommand(_vehicleId, body) { if (body.id_comando === 21) stopCalls += 1; else initialCalls += 1; return { message: 'ok', id_comando: body.id_comando, entregado: false }; } };
+test('el adaptador remoto publica con o sin hardware y no renueva movimientos', async () => {
+  let initialCalls = 0; let stopCalls = 0; const bodies = [];
+  const api = { async sendCommand(_vehicleId, body) { bodies.push(body); if (body.id_comando === 21) stopCalls += 1; else initialCalls += 1; return { message: 'ok', id_comando: body.id_comando, entregado: false }; } };
   const adapter = new RemoteCommandAdapter({ api, enabled: true });
   adapter.setDeviceConnected(true);
-  await assert.rejects(() => adapter.sendInitial({ command: remoteCatalog.resolveByCode(1), vehicleId: 4 }), /dispositivo conectado/);
+  await adapter.sendInitial({ command: remoteCatalog.resolveByCode(1), vehicleId: 4 });
   await assert.rejects(() => adapter.sendRenewal({}), /Renovación/);
   await adapter.sendStop({ command: remoteCatalog.resolveByCode(0), vehicleId: 4 });
-  assert.equal(initialCalls, 0);
+  assert.equal(initialCalls, 1);
   assert.equal(stopCalls, 1);
+  assert.equal(bodies[0].conectado, true);
 });
 
 test('el catálogo remoto bloquea 7 y 11, y el modo remoto requiere habilitación explícita', () => {

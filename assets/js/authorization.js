@@ -3,9 +3,9 @@ export function normalizeVehicles(payload) {
   return payload.filter((item) => Number(item?.id_vehiculo) > 0).map((item) => ({ id_vehiculo: Number(item.id_vehiculo), nombre: String(item.vehiculo_nombre ?? item.nombre ?? `Vehículo ${item.id_vehiculo}`), estado: String(item.estado ?? 'SIN_VERIFICAR') }));
 }
 
-export function remoteAuthorizationState({ authenticated = false, vehicles = [], catalog = null, api = false, rds = false, ws = false, commandsEnabled = false, deviceDisconnected = false } = {}) {
-  const ready = Boolean(authenticated && vehicles.length > 0 && catalog && api && rds && ws && deviceDisconnected);
-  return { authenticated, vehicleAuthorized: vehicles.length > 0, catalogLoaded: Boolean(catalog), api: api ? 'AVAILABLE' : 'UNVERIFIED', rds: rds ? 'CONNECTED' : 'UNVERIFIED', wss: ws ? 'AUTHENTICATED' : 'UNVERIFIED', commandsEnabled: Boolean(commandsEnabled && ready), reason: ready ? 'Precondiciones remotas completas; requiere habilitación explícita' : 'Prueba remota bloqueada hasta completar autenticación, API, WSS y dispositivo desconectado' };
+export function remoteAuthorizationState({ authenticated = false, vehicles = [], catalog = null, api = false, rds = false, ws = false, commandsEnabled = false } = {}) {
+  const ready = Boolean(authenticated && vehicles.length > 0 && catalog && api && rds && ws);
+  return { authenticated, vehicleAuthorized: vehicles.length > 0, catalogLoaded: Boolean(catalog), api: api ? 'AVAILABLE' : 'UNVERIFIED', rds: rds ? 'CONNECTED' : 'UNVERIFIED', wss: ws ? 'AUTHENTICATED' : 'UNVERIFIED', commandsEnabled: Boolean(commandsEnabled && ready), reason: ready ? 'Precondiciones completas; Motion publica después de calibrar' : 'Control bloqueado hasta completar autenticación, API, catálogo y WSS' };
 }
 
 export function selectInitialVehicle(vehicles, preferredId = null) {

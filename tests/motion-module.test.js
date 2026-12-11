@@ -18,6 +18,7 @@ class FakeElement {
   addEventListener() {}
   replaceChildren(...children) { this.children = children; children.filter((child) => child && typeof child === 'object').forEach((child) => { child.parentNode = this; }); }
   appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
+  removeChild(child) { this.children = this.children.filter((item) => item !== child); child.parentNode = null; }
   set textContent(value) { this.value = value; }
   get textContent() { return this.value ?? ''; }
 }
@@ -105,4 +106,46 @@ test('Motion integrado arma automáticamente tras calibrar lecturas parciales v�
   target.emit('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } });
   assert.equal(module.controller.armed, true);
   await module.deactivate('test');
+});
+
+test('DT07.2 publica sin habilitación manual ni dependencia del ESP', async () => {
+  const documentRef = { createElement: () => new FakeElement(documentRef) };
+  const container = new FakeElement(documentRef);
+  const target = new Target();
+  const calls = [];
+  const servicesForFlow = {
+    sessionContext: { getSelectedVehicleId: () => 4, isAuthenticated: () => true, getConnectivity: () => ({ wss: 'online', device: 'offline' }), createOperationGuard: () => ({ isCurrent: () => true }) },
+    eventBus: { subscribe: () => () => {} },
+    controlBroker: {
+      async publish(input) { calls.push({ type: 'publish', input }); return { published: true, delivered: false, response: { entregado: false } }; },
+      async stop(input) { calls.push({ type: 'stop', input }); return { published: true, delivered: false, response: { entregado: false } }; },
+    },
+    catalogAdapter: { list: () => [
+      { id_comando: 40, codigo: 0, nombre: 'DETENER' },
+      { id_comando: 41, codigo: 1, nombre: 'AVANZAR' },
+    ] },
+    modalityManager: { activate: async () => {}, deactivate: async () => {} },
+  };
+  const module = createMotionModule({
+    mode: 'integrated',
+    services: servicesForFlow,
+    options: { orientationTarget: target, motionTarget: target, screenProvider: () => ({ orientation: { angle: 0 } }), secureContextProvider: () => true },
+  });
+
+  await module.mount(container);
+  await module.activate({ requestSensors: true });
+  for (let index = 0; index < 12; index += 1) module.processSample({ valid: true, at: index, orientation: { alpha: 0, beta: 0, gamma: 0, screenAngle: 0 }, vertical: { value: 0 } });
+  assert.equal(module.calibrate(), true);
+  assert.equal(module.controller.armed, true);
+  module.controller.onInterpretation({ code: 1, stable: true, source: 'orientation', reason: 'Avanzar validado' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls[0].type, 'publish');
+  assert.equal(calls[0].input.source, 'MOTION');
+  assert.equal(calls[0].input.code, 1);
+  assert.equal(module.lastPublication, 'Publicado · código 1');
+  module.handleHostEvent({ event: 'device_disconnected' });
+  assert.equal(module.active, true);
+  await module.stop('DETENER DT07.2', { explicit: true });
+  assert.equal(calls.at(-1).type, 'stop');
+  await module.dispose();
 });
